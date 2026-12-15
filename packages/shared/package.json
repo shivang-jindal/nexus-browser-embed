@@ -1,0 +1,26 @@
+{
+  "name": "@nexus/shared",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit"
+  },
+  "exports": {
+    "./types/browser": "./dist/src/types/browser.js",
+    "./types/nexus-api": "./dist/src/types/nexus-api.js",
+    "./types/internal-pages": "./dist/src/types/internal-pages.js",
+    "./ai/providers/_contract": "./dist/src/ai/providers/_contract.js",
+    "./store/primitives": "./dist/src/store/primitives.js",
+    "./utils/id": "./dist/src/utils/id.js",
+    "./utils/date": "./dist/src/utils/date.js",
+    "./utils/badge": "./dist/src/utils/badge.js"
+  },
+  "dependencies": {
+    "zod": "^3.25.76",
+    "zustand": "^5.0.1"
+  },
+  "devDependencies": {
+    "typescript": "^5.3.3"
+  }
+}

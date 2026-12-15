@@ -1,0 +1,6 @@
+{
+  "name": "@nexus/e2e",
+  "private": true,
+  "type": "module",
+  "description": "End-to-end tests that drive the real Electron app"
+}

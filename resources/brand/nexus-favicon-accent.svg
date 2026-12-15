@@ -1,0 +1,32 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 32 32"
+  width="32"
+  height="32"
+  role="img"
+  aria-label="Nexus"
+>
+  <title>Nexus</title>
+  <defs>
+    <clipPath id="nexus-favicon-shape">
+      <path d="M5 0 H32 V27 L27 32 H0 V5 Z" />
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#nexus-favicon-shape)">
+    <rect width="32" height="32" fill="#0C0C0C" />
+  </g>
+  <path
+    d="M5 0 H32 V27 L27 32 H0 V5 Z"
+    fill="none"
+    stroke="#00F58C"
+    stroke-opacity="0.4"
+    stroke-width="1"
+  />
+
+  <!-- The mark at 0.28 scale: translate = 16 - 50 * 0.28 = 2. -->
+  <g transform="translate(2 2) scale(0.28)">
+      <path d="M16 2 L30 16 L16 13 L2 16 Z" fill="#00F58C" />
+  <path d="M16 19 L30 16 L16 30 L2 16 Z" fill="#00F58C" />
+  </g>
+</svg>

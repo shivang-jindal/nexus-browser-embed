@@ -1,0 +1,987 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * Nexus design tokens.
+ *
+ * Every colour is stored as three space-separated 0-255 components so Tailwind
+ * can compose `rgb(var(--nx-bg) / <alpha-value>)` and still support opacity
+ * modifiers. ThemeSchema enforces the same format, so a malformed theme is
+ * rejected at load time instead of rendering invisible text.
+ */
+
+/*
+ * Pre-boot fallback, mirroring NEXUS_OBSIDIAN_TOKENS.
+ *
+ * These values paint the very first frame before initTheme() resolves, so a
+ * mismatch here is a visible flash of the wrong palette on every launch. Keep
+ * them in step with Obsidian.
+ */
+:root {
+  --nx-bg: 10 10 10;
+  --nx-surface: 20 20 20;
+  --nx-surface-2: 28 28 28;
+  --nx-border: 44 44 44;
+  --nx-fg: 245 245 245;
+  --nx-fg-muted: 140 140 140;
+  --nx-fg-muted-readable: 174 174 174;
+
+  --nx-accent: 255 255 255;
+  --nx-accent-2: 214 214 214;
+  --nx-success: 126 186 145;
+  --nx-warning: 212 176 96;
+  --nx-danger: 214 112 120;
+  --nx-overlay: 0 0 0;
+  --nx-shadow-none: 0 0 0 rgb(0 0 0 / 0);
+  --nx-shadow-sm: 0 1px 2px rgb(var(--nx-overlay) / 0.48), 0 4px 12px rgb(var(--nx-overlay) / 0.16);
+  --nx-shadow-md: 0 10px 24px rgb(var(--nx-overlay) / 0.48), 0 2px 6px rgb(var(--nx-overlay) / 0.2);
+  --nx-shadow-lg: 0 28px 72px rgb(var(--nx-overlay) / 0.68), 0 8px 24px rgb(var(--nx-overlay) / 0.24);
+  --nx-shadow-glow: 0 0 0 1px rgb(var(--nx-accent) / 0.22), 0 0 24px rgb(var(--nx-accent) / 0.08);
+
+  --nx-radius-sm: 6px;
+  --nx-radius-md: 10px;
+  --nx-radius-lg: 14px;
+  --nx-radius-xl: 20px;
+
+  --nx-ease-snappy: cubic-bezier(0.16, 1, 0.3, 1);
+  --nx-ease-bouncy: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --nx-ease-smooth: cubic-bezier(0.4, 0, 0.2, 1);
+  --nx-duration-fast: 120ms;
+  --nx-duration-base: 180ms;
+  --nx-duration-slow: 280ms;
+
+  --nx-text-caption: 11px;
+  --nx-text-body: 13px;
+  --nx-text-small: 12px;
+  --nx-text-lead: 15px;
+  --nx-text-heading-3: 18px;
+  --nx-text-heading-2: 24px;
+  --nx-text-heading-1: 32px;
+  --nx-leading-tight: 1.2;
+  --nx-leading-body: 1.5;
+  --nx-leading-relaxed: 1.65;
+  --nx-tracking-body: -0.005em;
+  --nx-tracking-label: 0.08em;
+  --nx-font-sans: "Segoe UI Variable", "Segoe UI", Inter, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+  --nx-font-display: "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", Inter, sans-serif;
+  --nx-font-mono: "Cascadia Code", "JetBrains Mono", SFMono-Regular, Consolas, monospace;
+
+  /* Geometry of the GX-style slanted tile. */
+  --nx-skew: 14deg;
+  --nx-tile-cut: 12px;
+
+  color-scheme: dark;
+}
+
+/* Applied at runtime when a user picks a different theme. */
+:root[data-theme],
+:root[data-theme] * {
+  transition:
+    background-color 160ms var(--nx-ease-smooth),
+    border-color 160ms var(--nx-ease-smooth),
+    color 160ms var(--nx-ease-smooth);
+}
+
+@layer base {
+  * {
+    border-color: rgb(var(--nx-border));
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background: rgb(var(--nx-bg));
+    color: rgb(var(--nx-fg));
+    font-family: var(--nx-font-sans);
+    font-size: 14px;
+    letter-spacing: var(--nx-tracking-body);
+    font-optical-sizing: auto;
+    font-kerning: normal;
+    font-variant-numeric: proportional-nums;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+    /* The chrome is not a document; text selection there is noise. */
+    user-select: none;
+    cursor: default;
+  }
+
+  input,
+  textarea {
+    user-select: text;
+    cursor: text;
+  }
+
+  ::selection {
+    background: rgb(var(--nx-accent) / 0.22);
+    color: rgb(var(--nx-fg));
+  }
+
+  :where(h1, h2, h3, h4, p, ul, ol) {
+    margin-block: 0;
+  }
+
+  :where(h1, h2, h3, h4) {
+    font-family: var(--nx-font-display);
+    font-weight: 650;
+    letter-spacing: -0.025em;
+    line-height: var(--nx-leading-tight);
+    text-wrap: balance;
+  }
+
+  :where(button, input, select, textarea) {
+    font-family: var(--nx-font-sans);
+    font-variant-numeric: tabular-nums;
+  }
+
+  :where(code, pre, kbd, .font-mono) {
+    font-family: var(--nx-font-mono);
+    font-variant-ligatures: none;
+  }
+
+  :where(a) {
+    color: inherit;
+  }
+
+  :where(a:visited) {
+    color: inherit;
+  }
+
+  /* Slim accent scrollbars, matching the identity. */
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgb(var(--nx-border));
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgb(var(--nx-accent) / 0.5);
+    background-clip: content-box;
+  }
+
+  /* Respect users who do not want motion - the backdrop is decorative. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+    }
+  }
+}
+
+@layer components {
+  /* ---------------------------------------------------------------- *
+   * Backdrop - sits behind internal pages.
+   *
+   * Deliberately edge-weighted: two faint corner glows and a masked floor
+   * grid that fades out well before the centre. Content lives in the middle,
+   * so anything drawn there would compete with the text. Fixed and
+   * pointer-transparent so it can never intercept a click.
+   * ---------------------------------------------------------------- */
+  .nx-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+    background: rgb(var(--nx-bg));
+  }
+
+  /*
+    The aurora blobs.
+
+    These used to be a solid circle with `filter: blur(110px)` over it. A
+    blur that wide is one of the most expensive things a browser can draw:
+    the blur has to be recomputed for the whole element, at the element's
+    size, and it was being recomputed continuously because the blobs were
+    animated.
+
+    Measured on this machine, the new-tab page cost 0.42 cores of constant
+    CPU - about an eleventh of a four-core machine - to animate three soft
+    glows that nobody was looking at.
+
+    A radial gradient produces the same soft glow, and a gradient is free.
+    The colour is passed in through a custom property so each blob can keep
+    its own tint.
+  */
+  .nx-aurora {
+    position: absolute;
+    border-radius: 50%;
+    will-change: transform;
+    background: radial-gradient(
+      closest-side,
+      rgb(var(--nx-glow) / 0.17),
+      rgb(var(--nx-glow) / 0.08) 42%,
+      rgb(var(--nx-glow) / 0.02) 66%,
+      rgb(var(--nx-glow) / 0) 78%
+    );
+  }
+  /* Corner-weighted rather than centred, and much fainter than before. */
+  .nx-aurora-a {
+    --nx-glow: var(--nx-accent);
+    width: 42vw;
+    height: 34vh;
+    left: -8vw;
+    top: -10vh;
+    animation: nx-drift-a 26s var(--nx-ease-smooth) infinite alternate;
+  }
+  .nx-aurora-b {
+    --nx-glow: var(--nx-accent-2);
+    width: 36vw;
+    height: 30vh;
+    right: -8vw;
+    top: 4vh;
+    animation: nx-drift-b 32s var(--nx-ease-smooth) infinite alternate;
+  }
+  .nx-aurora-c {
+    --nx-glow: var(--nx-accent-2);
+    width: 48vw;
+    height: 26vh;
+    left: 26vw;
+    bottom: -12vh;
+    animation: nx-drift-c 38s var(--nx-ease-smooth) infinite alternate;
+  }
+
+  /*
+    The drift keyframes move the blobs and nothing else.
+
+    They used to scale them as well. Scaling a `filter: blur(110px)` element
+    forces Chromium to rasterise the whole blurred layer again at the new
+    size, every frame - so the animation was not a compositor animation at
+    all, it was a full re-blur of three large elements sixty times a second.
+    That single detail was the browser's largest idle cost: measured at 0.42
+    cores of continuous CPU for a tab nobody was looking at.
+
+    Translating only means the blurred texture is rasterised once and then
+    moved, which the compositor does for free.
+  */
+  @keyframes nx-drift-a {
+    to {
+      transform: translate3d(12vw, 6vh, 0);
+    }
+  }
+  @keyframes nx-drift-b {
+    to {
+      transform: translate3d(-10vw, 10vh, 0);
+    }
+  }
+  @keyframes nx-drift-c {
+    to {
+      transform: translate3d(8vw, -8vh, 0);
+    }
+  }
+
+  /* Floor grid, masked so it exists only near the bottom edge. */
+  .nx-gridfield {
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(rgb(var(--nx-accent) / 0.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(var(--nx-accent) / 0.05) 1px, transparent 1px);
+    background-size: 52px 52px;
+    -webkit-mask-image: radial-gradient(
+      130% 70% at 50% 108%,
+      rgb(var(--nx-bg)) 0%,
+      transparent 62%
+    );
+    mask-image: radial-gradient(130% 70% at 50% 108%, rgb(var(--nx-bg)) 0%, transparent 62%);
+  }
+
+  /* ---------------------------------------------------------------- *
+   * Wallpapers
+   *
+   * Every wallpaper is drawn from the theme's own --nx-accent / --nx-accent-2,
+   * so switching theme restyles the background too instead of leaving a
+   * wallpaper that clashes with the identity.
+   *
+   * Layers that only some wallpapers use are declared once and toggled by the
+   * active wallpaper class, rather than duplicated per wallpaper.
+   * ---------------------------------------------------------------- */
+
+  /* Optional layers: present in the DOM, shown only by the wallpaper that
+     uses them. Kept at zero opacity by default so an unshown layer costs one
+     composited element and nothing more. */
+  .nx-wp-traces,
+  .nx-wp-rain,
+  .nx-wp-pulse {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* Circuit: a slow scanline of traces travelling up the screen. */
+  .nx-wp-traces {
+    background-image:
+      linear-gradient(rgb(var(--nx-accent) / 0.22) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(var(--nx-accent) / 0.14) 1px, transparent 1px);
+    background-size: 120px 120px;
+    -webkit-mask-image: linear-gradient(
+      to top,
+      transparent 0%,
+      rgb(var(--nx-bg)) 30%,
+      rgb(var(--nx-bg)) 55%,
+      transparent 92%
+    );
+    mask-image: linear-gradient(
+      to top,
+      transparent 0%,
+      rgb(var(--nx-bg)) 30%,
+      rgb(var(--nx-bg)) 55%,
+      transparent 92%
+    );
+  }
+
+  /* Matrix rain: two offset columns of falling dashes. Purely decorative
+     glyph-free, so it stays legible behind text. */
+  .nx-wp-rain {
+    background-image:
+      repeating-linear-gradient(
+        to bottom,
+        rgb(var(--nx-accent) / 0.3) 0 2px,
+        transparent 2px 26px
+      ),
+      repeating-linear-gradient(
+        to bottom,
+        rgb(var(--nx-accent-2) / 0.18) 0 1px,
+        transparent 1px 44px
+      );
+    background-size: 3px 100%, 2px 100%;
+    background-position: 0 0, 37px 0;
+    background-repeat: repeat-y;
+    -webkit-mask-image: linear-gradient(to bottom, rgb(var(--nx-bg)) 0%, transparent 78%);
+    mask-image: linear-gradient(to bottom, rgb(var(--nx-bg)) 0%, transparent 78%);
+  }
+
+  /* Pulse: one expanding ring, centred low so it stays behind the masthead. */
+  .nx-wp-pulse {
+    background: radial-gradient(
+      circle at 50% 78%,
+      rgb(var(--nx-accent) / 0.18) 0%,
+      transparent 58%
+    );
+  }
+
+  /* ---------------------------- variants ---------------------------- */
+
+  /* Solid: no animation at all, and no aurora, which is the point. */
+  .nx-wp-none .nx-aurora,
+  .nx-wp-none .nx-gridfield,
+  .nx-wp-circuit .nx-gridfield,
+  .nx-wp-matrix .nx-gridfield {
+    display: none;
+  }
+
+  .nx-wp-circuit .nx-wp-traces {
+    opacity: 1;
+    animation: nx-scan 9s linear infinite;
+  }
+
+  .nx-wp-matrix .nx-wp-rain {
+    opacity: 1;
+    animation: nx-rain 1.6s linear infinite;
+  }
+
+  .nx-wp-pulse .nx-wp-pulse {
+    opacity: 1;
+    animation: nx-pulse 6s var(--nx-ease-smooth) infinite;
+  }
+
+  .nx-wp-grid .nx-gridfield {
+    animation: nx-grid-drift 34s linear infinite;
+  }
+
+  .nx-wp-matrix .nx-aurora-b,
+  .nx-wp-pulse .nx-aurora-c {
+    display: none;
+  }
+
+  @keyframes nx-scan {
+    from {
+      background-position: 0 100%, 0 100%;
+    }
+    to {
+      background-position: 0 0, 0 0;
+    }
+  }
+
+  @keyframes nx-rain {
+    from {
+      background-position: 0 0, 37px 0;
+    }
+    to {
+      background-position: 0 52px, 37px 88px;
+    }
+  }
+
+  @keyframes nx-pulse {
+    0% {
+      transform: scale(0.86);
+      opacity: 0.85;
+    }
+    100% {
+      transform: scale(1.18);
+      opacity: 0;
+    }
+  }
+
+  @keyframes nx-grid-drift {
+    from {
+      background-position: 0 0, 0 0;
+    }
+    to {
+      background-position: 52px 104px, 52px 104px;
+    }
+  }
+
+  /*
+   * Reduced motion.
+   *
+   * One rule, applied to the whole backdrop subtree, so no animation can be
+   * added later and accidentally left running. The elements stay in the tree
+   * (and keep their colour) but stop moving.
+   */
+  .nx-still,
+  .nx-still * {
+    animation-play-state: paused !important;
+  }
+
+  /*
+    Hidden pages.
+
+    A tab in the background is still a live renderer process, so an ambient
+    animation running behind it is CPU burnt for nothing. The renderer sets
+    `nx-idle` on the document element when the page is hidden.
+  */
+  .nx-idle,
+  .nx-idle * {
+    animation-play-state: paused !important;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .nx-backdrop,
+    .nx-backdrop * {
+      animation-play-state: paused !important;
+    }
+  }
+  /* ---------------------------------------------------------------- *
+   * Panels
+   * ---------------------------------------------------------------- */
+  .nx-panel {
+    background: rgb(var(--nx-surface));
+    border: 1px solid rgb(var(--nx-border));
+    border-radius: var(--nx-radius-lg);
+  }
+
+  /* Frosted panel for overlays that sit above the backdrop. */
+  .nx-glass {
+    background: rgb(var(--nx-surface) / 0.72);
+    border: 1px solid rgb(var(--nx-border) / 0.9);
+    border-radius: var(--nx-radius-lg);
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    box-shadow: var(--nx-shadow-lg);
+  }
+
+  /*
+    Low power mode.
+
+    A backdrop blur is not a decoration - the compositor has to read back what
+    is behind the element and blur it again, every time the content behind it
+    changes. Over a page that is animating, that is a blur of the whole
+    region, at full resolution, sixty times a second.
+
+    On a machine without a GPU to do it, that alone can pin a core. Low power
+    mode keeps the panels and their translucency but drops the blur, which
+    looks nearly the same and costs almost nothing.
+  */
+  .nx-low-power .nx-glass {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: rgb(var(--nx-surface) / 0.94);
+  }
+
+  /* Animations are the other expensive thing in the chrome. */
+  .nx-low-power .nx-aurora-a,
+  .nx-low-power .nx-aurora-b,
+  .nx-low-power .nx-aurora-c,
+  .nx-low-power .nx-wp-traces,
+  .nx-low-power .nx-wp-rain,
+  .nx-low-power .nx-wp-pulse,
+  .nx-low-power .nx-gridfield {
+    animation: none !important;
+  }
+
+  .nx-low-power .nx-tab,
+  .nx-low-power .nx-btn,
+  .nx-low-power .nx-field {
+    transition: none !important;
+  }
+
+  /* HUD panel: top-left + bottom-right corners notched out. */
+  .nx-hud {
+    position: relative;
+    background: linear-gradient(
+      160deg,
+      rgb(var(--nx-surface) / 0.94),
+      rgb(var(--nx-surface-2) / 0.72)
+    );
+    border: 1px solid rgb(var(--nx-border));
+    clip-path: polygon(
+      14px 0,
+      100% 0,
+      100% calc(100% - 14px),
+      calc(100% - 14px) 100%,
+      0 100%,
+      0 14px
+    );
+  }
+  /* Accent hairline along the notched edges. */
+  .nx-hud::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 14px;
+    width: 2px;
+    height: 34px;
+    background: linear-gradient(
+      to bottom,
+      rgb(var(--nx-accent)),
+      transparent
+    );
+  }
+
+  .nx-field {
+    background: rgb(var(--nx-surface-2));
+    border: 1px solid rgb(var(--nx-border));
+    border-radius: var(--nx-radius-md);
+    color: rgb(var(--nx-fg));
+    outline: none;
+    transition: border-color 140ms var(--nx-ease-smooth),
+      box-shadow 140ms var(--nx-ease-smooth);
+  }
+  .nx-field:focus {
+    border-color: rgb(var(--nx-accent) / 0.6);
+    box-shadow: 0 0 0 3px rgb(var(--nx-accent) / 0.14);
+  }
+
+  .nx-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border-radius: var(--nx-radius-md);
+    transition: transform 120ms var(--nx-ease-bouncy),
+      background-color 140ms var(--nx-ease-smooth),
+      color 140ms var(--nx-ease-smooth),
+      box-shadow 140ms var(--nx-ease-smooth);
+  }
+  .nx-btn:active {
+    transform: scale(0.96);
+  }
+  .nx-btn-primary {
+    background: rgb(var(--nx-accent) / 0.15);
+    border: 1px solid rgb(var(--nx-accent) / 0.4);
+    color: rgb(var(--nx-accent));
+  }
+  .nx-btn-primary:hover {
+    background: rgb(var(--nx-accent) / 0.26);
+    box-shadow: 0 0 18px rgb(var(--nx-accent) / 0.28);
+  }
+  .nx-btn-ghost {
+    color: rgb(var(--nx-fg-muted));
+  }
+  .nx-btn-ghost:hover {
+    background: rgb(var(--nx-surface-2));
+    color: rgb(var(--nx-fg));
+  }
+
+  /* ---------------------------------------------------------------- *
+   * GX-style slanted tile
+   *
+   * The silhouette is cut out of a skewed rectangle and then un-skewed
+   * by the ::after "face", so text and icons stay upright while the
+   * plate itself reads as parallelogram - the Opera GX signature.
+   * ---------------------------------------------------------------- */
+  .nx-tile {
+    position: relative;
+    display: block;
+    width: 100%;
+    transform: skewX(var(--nx-skew));
+    transition: transform 220ms var(--nx-ease-snappy),
+      filter 220ms var(--nx-ease-snappy);
+  }
+  .nx-tile-face {
+    position: relative;
+    transform: skewX(calc(-1 * var(--nx-skew)));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 16px 10px;
+    background: linear-gradient(
+      155deg,
+      rgb(var(--nx-surface-2) / 0.95),
+      rgb(var(--nx-surface) / 0.9)
+    );
+    border: 1px solid rgb(var(--nx-border));
+    overflow: hidden;
+  }
+  /* Sheen sweep on hover. */
+  .nx-tile-face::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      115deg,
+      transparent 30%,
+      rgb(var(--nx-accent) / 0.16) 50%,
+      transparent 70%
+    );
+    transform: translateX(-120%);
+    transition: transform 620ms var(--nx-ease-smooth);
+    pointer-events: none;
+  }
+  .nx-tile:hover {
+    transform: skewX(var(--nx-skew)) translateY(-3px);
+  }
+  .nx-tile:hover .nx-tile-face::after {
+    transform: translateX(120%);
+  }
+  .nx-tile:hover .nx-tile-face {
+    border-color: rgb(var(--nx-accent) / 0.45);
+    box-shadow:
+      0 10px 30px rgb(0 0 0 / 0.5),
+      0 0 22px rgb(var(--nx-accent) / 0.14);
+  }
+
+  /*
+    The coloured plate behind the tile art - the brand chip.
+
+    Its strength comes from the theme's accent, and the per-site variation
+    is a shift in strength rather than in hue. That is what keeps the tile
+    grid from reintroducing a colour the theme has deliberately removed.
+  */
+  .nx-tile-plate {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      150deg,
+      rgb(var(--nx-accent) / var(--nx-tile-strength, 0.24)),
+      rgb(var(--nx-accent) / 0.03) 68%
+    );
+    pointer-events: none;
+  }
+
+  /* Dashed outline used by the "add tile" affordance. */
+  .nx-tile-empty .nx-tile-face {
+    background: rgb(var(--nx-surface) / 0.4);
+    border-style: dashed;
+    border-color: rgb(var(--nx-border));
+  }
+  .nx-tile-empty:hover .nx-tile-face {
+    border-style: solid;
+    border-color: rgb(var(--nx-accent) / 0.55);
+  }
+
+  /* ---------------------------------------------------------------- *
+   * Chrome
+   * ---------------------------------------------------------------- */
+  .nx-tab {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 34px;
+    padding: 0 10px;
+    min-width: 0;
+    border-radius: var(--nx-radius-md);
+    color: rgb(var(--nx-fg-muted));
+    background: transparent;
+    border: 1px solid transparent;
+    transition: background-color 140ms var(--nx-ease-smooth),
+      color 140ms var(--nx-ease-smooth),
+      border-color 140ms var(--nx-ease-smooth);
+  }
+  .nx-tab:hover {
+    background: rgb(var(--nx-surface-2) / 0.72);
+    color: rgb(var(--nx-fg));
+  }
+  /*
+    The active tab is the one raised surface in the strip.
+    The accent is an inset bottom edge rather than a ::after, because the
+    ::before/::after pseudo-elements already belong to the drag-and-drop
+    indicators - and a tab can be both active and a drop target.
+  */
+  .nx-tab[data-active="true"] {
+    background: rgb(var(--nx-surface-2));
+    border-color: rgb(var(--nx-accent) / 0.32);
+    color: rgb(var(--nx-fg));
+    box-shadow:
+      inset 0 -2px 0 rgb(var(--nx-accent) / 0.55),
+      var(--nx-shadow-sm);
+  }
+  .nx-tab[data-active="true"]:hover {
+    border-color: rgb(var(--nx-accent) / 0.45);
+  }
+  .nx-tab[data-dragging="true"] {
+    opacity: 0.45;
+  }
+  .nx-tab[data-dropbefore="true"]::before,
+  .nx-tab[data-dropafter="true"]::after {
+    content: "";
+    position: absolute;
+    top: 6px;
+    bottom: 6px;
+    width: 2px;
+    border-radius: 2px;
+    background: rgb(var(--nx-accent));
+  }
+  .nx-tab[data-dropbefore="true"]::before {
+    left: -3px;
+  }
+  .nx-tab[data-dropafter="true"]::after {
+    right: -3px;
+  }
+
+  /* The strip scrolls, but a scrollbar under the tabs is pure noise. */
+  .nx-tabstrip {
+    scrollbar-width: none;
+  }
+  .nx-tabstrip::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* The zen-mode exit hint fades back until the pointer comes near it. */
+  .nx-zen-exit {
+    opacity: 0.35;
+  }
+  .nx-zen-exit:hover,
+  .nx-zen-exit:focus-visible {
+    opacity: 1;
+  }
+
+  .nx-scrollbar-y {
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+  }
+}
+
+@layer utilities {
+  .nx-gradient-text {
+    background: linear-gradient(
+      120deg,
+      rgb(var(--nx-accent)),
+      rgb(var(--nx-accent-2))
+    );
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  /* Two-step ramp, both green. The second stop is the theme's own accent2
+     (lime for Apex, mint for Nocturne) rather than a fixed colour, so the
+     ramp follows whatever green the active theme defines. */
+  .nx-gradient-text-3 {
+    background: linear-gradient(
+      100deg,
+      rgb(var(--nx-accent)),
+      rgb(var(--nx-accent-2)) 72%
+    );
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .nx-drag {
+    -webkit-app-region: drag;
+  }
+  .nx-nodrag {
+    -webkit-app-region: no-drag;
+  }
+
+  /* Content must sit above the fixed backdrop. */
+  .nx-above {
+    position: relative;
+    z-index: 1;
+  }
+
+  /* Responsive auto-fill grid so tiles reflow instead of overflowing. */
+  .nx-tile-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+    gap: 14px;
+  }
+
+  /* ---------------------------------------------------------------- *
+   * HUD wireframes.
+   *
+   * The reference language is thin circuit traces that *hug the edge* of a
+   * panel - notches, corner brackets, tick marks - never a full-bleed
+   * texture. Filling the surface with a repeating pattern is what makes a UI
+   * look like wallpaper instead of hardware, so every rule below draws on the
+   * border only and leaves the interior untouched.
+   * ---------------------------------------------------------------- */
+
+  /* Corner brackets, drawn with two gradients so no extra elements are needed. */
+  .nx-wire-corners {
+    position: relative;
+  }
+  .nx-wire-corners::before,
+  .nx-wire-corners::after {
+    content: "";
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    pointer-events: none;
+    opacity: 0.75;
+  }
+  .nx-wire-corners::before {
+    top: 0;
+    left: 0;
+    border-top: 1px solid rgb(var(--nx-accent) / 0.85);
+    border-left: 1px solid rgb(var(--nx-accent) / 0.85);
+  }
+  .nx-wire-corners::after {
+    bottom: 0;
+    right: 0;
+    border-bottom: 1px solid rgb(var(--nx-accent-2) / 0.7);
+    border-right: 1px solid rgb(var(--nx-accent-2) / 0.7);
+  }
+
+  /* Tick ruler along the top edge - the "measurement marks" in the reference. */
+  .nx-wire-ticks {
+    position: relative;
+  }
+  .nx-wire-ticks::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 8px;
+    right: 8px;
+    height: 3px;
+    pointer-events: none;
+    background-image: repeating-linear-gradient(
+      90deg,
+      rgb(var(--nx-accent) / 0.55) 0 1px,
+      transparent 1px 7px
+    );
+    -webkit-mask-image: linear-gradient(
+      90deg,
+      #000,
+      rgb(var(--nx-bg)) 22%,
+      transparent 46%,
+      transparent 54%,
+      rgb(var(--nx-bg)) 78%,
+      rgb(var(--nx-bg))
+    );
+    mask-image: linear-gradient(
+      90deg,
+      rgb(var(--nx-bg)),
+      rgb(var(--nx-bg)) 22%,
+      transparent 46%,
+      transparent 54%,
+      rgb(var(--nx-bg)) 78%,
+      rgb(var(--nx-bg))
+    );
+  }
+
+  /* A single tracer line that runs along one edge and stops short - the
+     circuit-run look. Deliberately one line, not a hatch. */
+  .nx-wire-trace {
+    position: relative;
+  }
+  .nx-wire-trace::after {
+    content: "";
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: -1px;
+    height: 1px;
+    pointer-events: none;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      rgb(var(--nx-accent) / 0.5) 18%,
+      rgb(var(--nx-accent) / 0.5) 46%,
+      transparent 72%
+    );
+  }
+
+  /* Notched plate: top-left and bottom-right corners cut away. */
+  .nx-wire-notch {
+    clip-path: polygon(
+      10px 0,
+      100% 0,
+      100% calc(100% - 10px),
+      calc(100% - 10px) 100%,
+      0 100%,
+      0 10px
+    );
+  }
+
+  /* Panel with a hairline frame instead of a filled block. */
+  .nx-frame {
+    position: relative;
+    background: rgb(var(--nx-surface) / 0.42);
+    border: 1px solid rgb(var(--nx-border) / 0.9);
+    border-radius: var(--nx-radius-md);
+  }
+
+  /* Left rail edge: a short vertical tracer with a fade, not a full grid. */
+  .nx-rail-trace {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    pointer-events: none;
+    background: linear-gradient(
+      to bottom,
+      transparent,
+      rgb(var(--nx-accent) / 0.6) 12%,
+      rgb(var(--nx-accent) / 0.6) 34%,
+      transparent 58%,
+      rgb(var(--nx-accent-2) / 0.45) 76%,
+      transparent
+    );
+  }
+
+  /* Node dots sitting on the rail edge - the connector pads in the reference. */
+  .nx-rail-nodes {
+    position: absolute;
+    left: -1px;
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: rgb(var(--nx-accent));
+    box-shadow: 0 0 6px rgb(var(--nx-accent));
+  }
+
+  /* New-tab wire halo: a bordered frame that traces the content area and
+     deliberately stops before the rails so nothing overlaps them. */
+  .nx-halo {
+    position: absolute;
+    pointer-events: none;
+    inset: 0;
+    border: 1px solid transparent;
+    border-top-color: rgb(var(--nx-accent) / 0.22);
+    border-bottom-color: rgb(var(--nx-accent-2) / 0.14);
+    -webkit-mask-image: linear-gradient(180deg, rgb(var(--nx-bg)), transparent 34%, transparent 66%, rgb(var(--nx-bg)));
+    mask-image: linear-gradient(180deg, rgb(var(--nx-bg)), transparent 34%, transparent 66%, rgb(var(--nx-bg)));
+  }
+}

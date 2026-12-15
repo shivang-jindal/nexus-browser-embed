@@ -1,0 +1,31 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 340 100"
+  width="340"
+  height="100"
+  role="img"
+  aria-label="Nexus"
+>
+  <title>Nexus</title>
+  <defs>
+    <linearGradient id="nexus-lockup-word" x1="0" y1="0" x2="1" y2="0.35">
+      <stop offset="0" stop-color="#00F58C" />
+      <stop offset="1" stop-color="#B0FF3C" />
+    </linearGradient>
+  </defs>
+
+  <g transform="translate(27.5 27.5) scale(0.45)">
+      <path d="M50 10 L90 50 L50 45 L10 50 Z" fill="#00F58C" />
+  <path d="M50 55 L90 50 L50 90 L10 50 Z" fill="#00F58C" />
+  </g>
+
+  <text
+    x="90"
+    y="70"
+    font-family="Inter, Montserrat, 'Segoe UI', system-ui, -apple-system, sans-serif"
+    font-size="52"
+    font-weight="900"
+    letter-spacing="8.3"
+    fill="url(#nexus-lockup-word)"
+  >NEXUS</text>
+</svg>

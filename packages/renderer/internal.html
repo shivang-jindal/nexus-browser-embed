@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Nexus</title>
+    <!--
+      The mark.
+
+      `./favicon.svg` resolves correctly in all three places this document
+      is loaded from: file:// (the built chrome), nexus:// (an internal
+      page), and http://localhost:5173 (the dev server). A leading slash
+      would break the first of those.
+    -->
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="alternate icon" type="image/png" sizes="32x32" href="./favicon-32.png" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <meta name="theme-color" content="#030604" />
+    <meta name="application-name" content="Nexus" />
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #06080a;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/internal.tsx"></script>
+  </body>
+</html>

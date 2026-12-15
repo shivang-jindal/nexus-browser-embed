@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Nexus brand mark comparison</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #0A0A0A; color: #F5F5F5;
+    font-family: system-ui, -apple-system, Segoe UI, sans-serif; overflow: hidden; }
+  body { padding: 28px 32px; }
+  h1 { font-size: 30px; font-weight: 900; letter-spacing: 0.16em; margin: 0 0 4px 0; }
+  .sub { font-size: 12px; color: #8C8C8C; margin: 0 0 34px 0; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 26px; }
+  .card { border: 1px solid #2C2C2C; border-radius: 10px; padding: 20px; background: #121212; }
+  .card.default { border-color: #FFFFFF44; box-shadow: 0 0 24px rgba(255,255,255,0.10); }
+  .badge { display: inline-block; font-size: 9px; font-weight: 800; letter-spacing: 0.2em;
+    text-transform: uppercase; color: #8C8C8C; margin-bottom: 12px; }
+  .card.default .badge { color: #FFFFFF; }
+  h2 { font-size: 16px; margin: 0 0 6px 0; font-weight: 800; letter-spacing: 0.04em; }
+  .mark { width: 110px; height: 110px; display: block; margin: 0 auto 14px auto; background: transparent; }
+  .sizes { display: flex; gap: 12px; justify-content: center; margin-top: 14px; flex-wrap: wrap; }
+  .sizes img { width: 52px; height: 52px; display: block; background: transparent; }
+  .note { font-size: 11.5px; color: #8C8C8C; line-height: 1.5; margin-top: 10px; }
+  .rule { border: 0; border-top: 1px solid #1C1C1C; margin: 24px 0 8px 0; }
+  .foot { font-size: 10.5px; color: #666; }
+</style>
+</head>
+<body>
+<h1>Nexus brand mark</h1>
+<p class="sub">Four genuine designs. No letters. <span style="color:#FFFFFF">The Join</span> is the default — shipped as the mark, icon, favicon and lockup.</p>
+
+<div class="grid">
+  <div class="card default">
+    <div class="badge">Default — shipped</div>
+    <h2>The Join</h2>
+    <img class="mark" src="designs/join/nexus-mark.svg" alt="The Join mark">
+    <div class="sizes">
+      <img src="designs/join/nexus-mark.svg" alt="The Join 48">
+      <img src="designs/join/nexus-mark-accent.svg" alt="The Join 48 accent">
+    </div>
+    <p class="note">A solid diamond split horizontally at the waist by a precise seam. The seam is the nexus — the exact line where two separate halves meet. One shape, one cut, no letter. Reads as a diamond at 16px and as a deliberate join at 512px.</p>
+  </div>
+
+  <div class="card">
+    <div class="badge">Alternative</div>
+    <h2>The Aperture</h2>
+    <img class="mark" src="designs/aperture/nexus-mark.svg" alt="The Aperture mark">
+    <div class="sizes">
+      <img src="designs/aperture/nexus-mark.svg" alt="The Aperture 48">
+      <img src="designs/aperture/nexus-mark-accent.svg" alt="The Aperture 48 accent">
+    </div>
+    <p class="note">A broken ring with a luminous blade across the opening. An aperture is a portal — the point where something passes through — which is what a browser is.</p>
+  </div>
+
+  <div class="card">
+    <div class="badge">Alternative</div>
+    <h2>The Hub</h2>
+    <img class="mark" src="designs/hub/nexus-mark.svg" alt="The Hub mark">
+    <div class="sizes">
+      <img src="designs/hub/nexus-mark.svg" alt="The Hub 48">
+      <img src="designs/hub/nexus-mark-accent.svg" alt="The Hub 48 accent">
+    </div>
+    <p class="note">A junction drawn as a diagram: a central node with four spokes running to four satellites. The literal picture of a nexus — many lines meeting at one point.</p>
+  </div>
+
+  <div class="card">
+    <div class="badge">Alternative</div>
+    <h2>The Weave</h2>
+    <img class="mark" src="designs/weave/nexus-mark.svg" alt="The Weave mark">
+    <div class="sizes">
+      <img src="designs/weave/nexus-mark.svg" alt="The Weave 48">
+      <img src="designs/weave/nexus-mark-accent.svg" alt="The Weave 48 accent">
+    </div>
+    <p class="note">Two ribbons crossing at right angles, one interrupted where the other passes over it, with a bright node at the crossing. Two strands meeting and joining — the nexus as a true weave.</p>
+  </div>
+</div>
+
+<hr class="rule">
+<p class="foot">The green -accent variants and the badge/icon/favicon/lockup for each design live alongside in resources/brand/designs/<id>/. The mark does not animate, is never recoloured, never rotated or stretched, and never carries a drop shadow on the wire.</p>
+</body>
+</html>

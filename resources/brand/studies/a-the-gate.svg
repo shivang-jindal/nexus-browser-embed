@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100" role="img" aria-label="The Gate">
+  <title>The Gate</title>
+  <rect width="100" height="100" fill="#0A0A0A" />
+  <g fill="#E8E8E8">
+      <path d="M13 8 H30 V92 H13 Z" />
+      <path d="M70 8 H87 V92 H70 Z" />
+      <path d="M30 8 H47 L56.04 41 H39.04 Z" />
+      <path d="M43.96 59 H60.96 L70 92 H53 Z" />
+    </g>
+    <path d="M50 41.5 L58.5 50 L50 58.5 L41.5 50 Z" fill="#FFFFFF" />
+</svg>

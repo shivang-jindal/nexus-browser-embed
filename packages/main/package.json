@@ -1,0 +1,24 @@
+{
+  "name": "@nexus/main",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "../../dist/main/index.cjs",
+  "scripts": {
+    "build": "esbuild src/index.ts --bundle --platform=node --target=node20 --format=cjs --external:electron --external:better-sqlite3 --outfile=../../dist/main/index.cjs",
+    "typecheck": "tsc --noEmit",
+    "watch": "node ../../scripts/esbuild-watch.mjs main"
+  },
+  "dependencies": {
+    "@nexus/shared": "*",
+    "better-sqlite3": "^13.0.3",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.11",
+    "@types/node": "^20.11.0",
+    "esbuild": "^0.25.0",
+    "electron": "^38.0.0",
+    "typescript": "^5.3.3"
+  }
+}

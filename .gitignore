@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+release/
+out/
+
+# Generated from resources/brand by `npm run build:brand`.
+#
+# The canonical artwork lives in resources/brand/. These copies exist only
+# because Vite serves `public/` in development and copies it into the build,
+# and because the launch splash has to inline the mark. Both are regenerated
+# on every build, so committing them would only invite them to drift.
+packages/renderer/public/
+
+# Test output
+test-results/
+playwright-report/
+shots/*.png
+!shots/.gitkeep
+
+# Local logs
+*.log
+
+# Editor and OS noise
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

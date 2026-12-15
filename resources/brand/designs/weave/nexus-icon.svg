@@ -1,0 +1,63 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 512 512"
+  width="512"
+  height="512"
+  role="img"
+  aria-label="Nexus"
+>
+  <title>Nexus</title>
+  <defs>
+    <linearGradient id="nexus-badge-bg" x1="0" y1="0" x2="0.75" y2="1">
+      <stop offset="0" stop-color="#1C1C1C" />
+      <stop offset="0.5" stop-color="#0A0A0A" />
+      <stop offset="1" stop-color="#0A0A0A" />
+    </linearGradient>
+
+    <radialGradient id="nexus-badge-halo" cx="0.5" cy="0.42" r="0.6">
+      <stop offset="0" stop-color="#E8E8E8" stop-opacity="0.26" />
+      <stop offset="0.5" stop-color="#E8E8E8" stop-opacity="0.08" />
+      <stop offset="1" stop-color="#E8E8E8" stop-opacity="0" />
+    </radialGradient>
+
+    <linearGradient id="nexus-badge-edge" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#E8E8E8" stop-opacity="0.55" />
+      <stop offset="0.5" stop-color="#E8E8E8" stop-opacity="0.12" />
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.4" />
+    </linearGradient>
+
+    <filter id="nexus-icon-aura" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="11" />
+    </filter>
+
+    <clipPath id="nexus-badge-shape">
+      <path d="M56 0 H512 V456 L456 512 H0 V56 Z" />
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#nexus-badge-shape)">
+    <rect width="512" height="512" fill="url(#nexus-badge-bg)" />
+    <rect width="512" height="512" fill="url(#nexus-badge-halo)" />
+  </g>
+
+  <path
+    d="M56 0 H512 V456 L456 512 H0 V56 Z"
+    fill="none"
+    stroke="url(#nexus-badge-edge)"
+    stroke-width="3"
+  />
+
+  <!-- The mark, scaled to 3.8 and centred: translate = 256 - 50 * 3.8 = 66. -->
+  <g transform="translate(66 66) scale(3.8)">
+    <g filter="url(#nexus-icon-aura)" opacity="0.55">
+        <path d="M42 10 H58 V90 H42 Z" fill="#E8E8E8" />
+  <path d="M10 42 H34 V58 H10 Z" fill="#E8E8E8" />
+  <path d="M66 42 H90 V58 H66 Z" fill="#E8E8E8" />
+  <path d="M50 42 L66 50 L50 58 L34 50 Z" fill="#FFFFFF" />
+    </g>
+      <path d="M42 10 H58 V90 H42 Z" fill="#E8E8E8" />
+  <path d="M10 42 H34 V58 H10 Z" fill="#E8E8E8" />
+  <path d="M66 42 H90 V58 H66 Z" fill="#E8E8E8" />
+  <path d="M50 42 L66 50 L50 58 L34 50 Z" fill="#FFFFFF" />
+  </g>
+</svg>

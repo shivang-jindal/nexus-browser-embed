@@ -1,0 +1,12 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 100 100"
+  width="100"
+  height="100"
+  role="img"
+  aria-label="Nexus"
+>
+  <title>Nexus</title>
+    <path d="M85.71 37 A38 38 0 1 0 85.71 63 L70.67 57.52 A22 22 0 1 1 70.67 42.48 L85.71 37 Z" fill="currentColor" />
+  <path d="M70.67 42.48 L85.71 37 L85.71 63 L70.67 57.52 Z" fill="currentColor" />
+</svg>

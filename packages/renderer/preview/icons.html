@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Nexus icon gallery</title>
+    <style>
+      html, body { margin: 0; background: #0a0a0a; color: #f5f5f5; font: 11px/1.4 "Segoe UI", system-ui, sans-serif; }
+      .grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 1px; background: #2a2a2a; }
+      .cell { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 6px 10px; background: #111; }
+      .cell span { color: #9a9a9a; }
+      .big { color: #e8e8e8; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./icons.tsx"></script>
+  </body>
+</html>

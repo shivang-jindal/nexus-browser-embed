@@ -1,0 +1,236 @@
+import { app, BrowserWindow } from "electron";
+import path from "node:path";
+import { registerNexusProtocol, installNexusHandler } from "./protocol";
+import { createNexusWindow, allControllers, snapshotSession, markAppQuitting } from "./browser/window-manager";
+import { registerAllHandlers } from "./handlers";
+import { initAuth } from "./handlers/auth";
+import { getDb, closeDb, stmt, toTs } from "./db";
+import { bootstrap } from "./bootstrap";
+import {
+  loadFromCache,
+  loadFilterLists,
+} from "./services/adblock";
+import { randomId } from "@nexus/shared/utils/id";
+import { upsertDownload } from "./handlers/data";
+import { NEW_TAB_URL } from "./browser/window-controller";
+import { loadSession, saveSession } from "./services/session";
+
+process.env.NX_APP_VERSION = app.getVersion();
+
+/**
+ * A browser must survive a fault in one handler: tab, page or addon code
+ * should not be able to take the whole app down. Without this, Electron shows
+ * a MODAL error dialog for an uncaught exception, which blocks the event loop
+ * and makes the app impossible to quit or restart.
+ */
+process.on("uncaughtException", (err) => {
+  console.error("[main] uncaught exception (contained):", err);
+});
+process.on("unhandledRejection", (reason) => {
+  console.error("[main] unhandled rejection (contained):", reason);
+});
+
+registerNexusProtocol();
+
+/**
+ * Hardening must run before `app.whenReady`.
+ *
+ * `lockCommandLine` removes `--remote-debugging-port`, and that switch is only
+ * honoured if it is gone before Chromium finishes reading the command line.
+ * Moving this into a ready handler would leave the port open for the whole
+ * startup window.
+ */
+import {
+  lockCommandLine,
+  applyDevToolsPolicy,
+  installApplicationMenu,
+  hardenWebContents,
+  verifyIntegrity,
+  reportIntegrity,
+  isDev,
+} from "./services/hardening";
+
+lockCommandLine();
+hardenWebContents();
+
+/* ---------------------------- single instance ---------------------------- */
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on("second-instance", () => {
+    const first = allControllers()[0];
+    if (!first) return;
+    const win = BrowserWindow.fromId(first.win.id);
+    if (win && !win.isDestroyed()) {
+      if (win.isMinimized()) win.restore();
+      win.focus();
+    }
+  });
+}
+
+/* ------------------------------ downloads ------------------------------ */
+
+function registerDownloads(profileId: string): void {
+  // Downloads are per-profile, so the default session is the right hook only
+  // for the bootstrap profile; real profiles use sessionForProfile.
+  const { sessionForProfile } =
+    require("./browser/window-controller") as typeof import("./browser/window-controller");
+  const sess = sessionForProfile(profileId);
+
+  sess.on("will-download", (_e, item) => {
+    const id = randomId("dl");
+
+    const resolvePath = (): string | null => {
+      const existing = item.getSavePath();
+      if (existing) return existing;
+      const dir = path.join(app.getPath("downloads"), item.getFilename());
+      item.setSavePath(dir);
+      return dir;
+    };
+
+    const sync = (state: string): void => {
+      upsertDownload({
+        id,
+        url: item.getURL(),
+        filename: item.getFilename(),
+        path: resolvePath(),
+        total: item.getTotalBytes(),
+        received: item.getReceivedBytes(),
+        state,
+        mime: item.getMimeType(),
+        completedAt: state === "completed" ? toTs(new Date()) : null,
+      });
+    };
+
+    sync("pending");
+
+    item.on("updated", (_event, state) => sync(state));
+    item.once("done", (_event, state) => sync(state));
+  });
+}
+
+/* ---------------------------- permissions ---------------------------- */
+
+/**
+ * Permission handling used to live here, permissive, installed on every
+ * `web-contents-created`. That silently replaced the stricter session handler
+ * in services/security.ts the first time a tab was opened, so the
+ * deny-by-default posture was never actually in force.
+ *
+ * The single authority is now services/permissions.ts, which prompts the user
+ * and persists their answer. Nothing registers a handler from this file.
+ */
+
+/* ------------------------------- boot -------------------------------- */
+
+void app.whenReady().then(() => {
+  const { profileId, workspaceId } = (getDb(), bootstrap());
+
+  // The lock state must exist before any handler can be called, and the gate
+  // starts shut: `unlocked` is false unless there is no passphrase configured,
+  // so a restart always re-locks.
+  initAuth();
+
+  // Verify the shipped bundles before any window exists, so a tampered build
+  // is reported rather than quietly running.
+  const integrity = verifyIntegrity();
+  reportIntegrity(integrity);
+  const devToolsEnabled = !isDev && false; // gated below via settings
+  applyDevToolsPolicy(devToolsEnabled || isDev);
+  installApplicationMenu(isDev);
+
+  installNexusHandler();
+
+  // Blocking is active immediately from cache, then refreshes in background.
+  loadFromCache();
+  void loadFilterLists();
+  // Deliberately NOT attached to session.defaultSession: that is the session
+  // the browser chrome itself uses, and a filter list must never be able to
+  // block our own UI. Profile sessions get the hook in window-manager.
+
+  registerDownloads(profileId);
+  registerAllHandlers({ profileId, workspaceId });
+
+  /*
+    Start the idle sweep.
+
+    Background tabs that nobody is looking at are still renderer processes, and
+    they are still burning CPU. Putting them to sleep after a few minutes of
+    quiet is the one saving big enough to notice on an older machine.
+  */
+  try {
+    const { startPowerWatch } =
+      require("./services/power") as typeof import("./services/power");
+    startPowerWatch();
+  } catch (err) {
+    console.warn("[power] could not start the idle sweep:", err);
+  }
+
+  /*
+   * Restore the whole window arrangement, not just one window's tabs.
+   *
+   * A saved session with more than one window is the user having deliberately
+   * arranged their workspace, so every window comes back. With one window (or
+   * none) the older per-workspace tab restore is used, which is the behaviour
+   * that predates session files.
+   */
+  const saved = loadSession();
+  if (saved.windows.length > 1) {
+    for (const w of saved.windows) {
+      createNexusWindow({
+        workspaceId: w.workspaceId,
+        profileId,
+        urls: w.urls.length ? w.urls : [NEW_TAB_URL],
+        ...(w.bounds ? { bounds: w.bounds } : {}),
+      });
+    }
+  } else {
+    createNexusWindow({
+      workspaceId,
+      profileId,
+      urls: restoreUrls(workspaceId),
+    });
+  }
+
+  app.on("activate", () => {
+    if (BrowserWindow.getAllWindows().length === 0) {
+      createNexusWindow({
+        workspaceId,
+        profileId,
+        urls: [NEW_TAB_URL],
+      });
+    }
+  });
+});
+
+app.on("window-all-closed", () => {
+  if (process.platform !== "darwin") app.quit();
+});
+
+app.on("before-quit", () => {
+  /*
+   * Save the window arrangement on the way out.
+   *
+   * `before-quit` fires BEFORE the windows close, so this is the one moment
+   * where every window is still alive and can be recorded. The per-window
+   * "closed" handler deliberately does NOT save during a quit, because by then
+   * the windows it would have recorded are already gone.
+   */
+  try {
+    markAppQuitting();
+    saveSession(snapshotSession());
+  } catch {
+    /* a session that cannot be saved must not block quitting */
+  }
+  closeDb();
+});
+
+/** Restore the previous session for a workspace, capped to a sane number. */
+function restoreUrls(workspaceId: string): string[] {
+  const rows = stmt<{ url: string }, [string]>(
+    "SELECT url FROM tabs WHERE workspace_id = ? ORDER BY position ASC LIMIT 32",
+  ).all(workspaceId);
+  const urls = rows.map((r) => r.url);
+  return urls.length ? urls : [NEW_TAB_URL];
+}

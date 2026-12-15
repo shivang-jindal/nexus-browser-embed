@@ -1,0 +1,23 @@
+{
+  "name": "@nexus/preload",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "npm run build:shell && npm run build:chrome",
+    "build:shell": "esbuild src/shell.ts --bundle --platform=node --target=node20 --format=cjs --external:electron --outfile=../../dist/preload/shell.cjs",
+    "build:chrome": "esbuild src/chrome.ts --bundle --platform=node --target=node20 --format=cjs --external:electron --outfile=../../dist/preload/chrome.cjs",
+    "typecheck": "tsc --noEmit",
+    "watch": "node ../../scripts/esbuild-watch.mjs preload chrome"
+  },
+  "dependencies": {
+    "@nexus/shared": "*",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "esbuild": "^0.25.0",
+    "electron": "^38.0.0",
+    "typescript": "^5.3.3"
+  }
+}

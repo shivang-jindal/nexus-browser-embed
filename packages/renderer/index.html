@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Nexus</title>
+    <!--
+      The mark.
+
+      `./favicon.svg` resolves correctly in all three places this document
+      is loaded from: file:// (the built chrome), nexus:// (an internal
+      page), and http://localhost:5173 (the dev server). A leading slash
+      would break the first of those.
+    -->
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="alternate icon" type="image/png" sizes="32x32" href="./favicon-32.png" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <meta name="theme-color" content="#030604" />
+    <meta name="application-name" content="Nexus" />
+    <style>
+      /* Paint the brand colour before any JS runs so there is no flash. */
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #0a0a0a;
+      }
+      /*
+        The launch splash.
+
+        It is inline SVG rather than an <img>, because an image would have
+        to be fetched before it could be painted - and a splash that flickers
+        in is worse than no splash at all.
+
+        The artwork is the same mark the app ships as its icon; the build
+        checks that the copy inlined here is byte-identical to
+        resources/brand/nexus-mark.svg, so the two cannot drift apart.
+      */
+      #boot {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        gap: 0;
+        background: #0a0a0a;
+      }
+      #boot > svg {
+        width: 76px;
+        height: 76px;
+        display: block;
+        animation: nx-boot-in 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
+      }
+      #boot .nx-boot-word {
+        position: absolute;
+        margin-top: 128px;
+        color: #f5f5f5;
+        font: 800 12px/1.4 Inter, system-ui, sans-serif;
+        letter-spacing: 0.42em;
+        text-indent: 0.42em;
+        text-transform: uppercase;
+        animation: nx-boot-in 620ms 90ms cubic-bezier(0.16, 1, 0.3, 1) both;
+      }
+      @keyframes nx-boot-in {
+        from {
+          opacity: 0;
+          transform: translateY(6px) scale(0.96);
+        }
+        to {
+          opacity: 1;
+          transform: none;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #boot > svg,
+        #boot .nx-boot-word {
+          animation: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <div id="boot">
+      <!--NEXUS_MARK-->
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 100 100"
+  width="100"
+  height="100"
+  role="img"
+  aria-label="Nexus"
+>
+  <title>Nexus</title>
+    <path d="M50 10 L90 50 L50 45 L10 50 Z" fill="#E8E8E8" />
+  <path d="M50 55 L90 50 L50 90 L10 50 Z" fill="#E8E8E8" />
+</svg>
+<!--/NEXUS_MARK-->
+      <span class="nx-boot-word">Nexus</span>
+    </div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

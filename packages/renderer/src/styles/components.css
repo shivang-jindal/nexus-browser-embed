@@ -1,0 +1,1064 @@
+/*
+ * The Nexus component layer.
+ *
+ * WHAT THIS IS
+ * ------------
+ * A stylesheet of the parts every interface is made of: fields, buttons,
+ * cards, badges, tables, focus rings, empty states. The application is
+ * assembled from these, so a change to a field is a change to every field in
+ * the product, not to sixty call sites.
+ *
+ * HOW IT INTERACTS WITH TAILWIND
+ * ------------------------------
+ * The global defaults are written with `:where()`, which has ZERO
+ * specificity. That means a Tailwind utility class ALWAYS wins over them,
+ * which is what lets a baseline apply to every control in the app without
+ * a single component being edited - and without the baseline ever fighting
+ * a deliberate override.
+ *
+ * The named classes (`.nx-input`, `.nx-btn-primary`, ...) are ordinary
+ * specificity and are meant to be used deliberately.
+ *
+ * THE PALETTE
+ * -----------
+ * Everything here is expressed in the theme tokens, so the whole layer
+ * restyles when the theme changes. There is not one hard-coded colour in
+ * this file, which is why the monochrome theme needed no component work at
+ * all.
+ */
+
+/* ------------------------------------------------------------------ *
+ * Focus
+ * ------------------------------------------------------------------ */
+
+/*
+ * A visible focus ring, for keyboard users only.
+ *
+ * `:focus-visible` rather than `:focus` so that a mouse click does not
+ * leave a ring behind on every field - the ring means "you are here by
+ * keyboard", and it should say so and nothing else.
+ */
+:where(:focus-visible) {
+  outline: 2px solid rgb(var(--nx-accent) / 0.85);
+  outline-offset: 3px;
+  border-radius: var(--nx-radius-sm);
+}
+
+/* Remove the default ring only where we have replaced it. */
+:where(input, select, textarea, button):focus {
+  outline: none;
+}
+:where(input, select, textarea, button):focus-visible {
+  outline: 2px solid rgb(var(--nx-accent) / 0.85);
+  outline-offset: 3px;
+}
+
+:where(a, button, [role="button"], input, select, textarea):focus-visible {
+  outline: 2px solid rgb(var(--nx-accent));
+  outline-offset: 3px;
+}
+
+/* ------------------------------------------------------------------ *
+ * Text fields
+ * ------------------------------------------------------------------ */
+
+:where(input, select, textarea) {
+  /*
+   * The baseline.
+   *
+   * These are the properties a field has to get right before anything
+   * else: the box, the type, the caret, the placeholder. Everything below
+   * refines them.
+   */
+  min-width: 0;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid rgb(var(--nx-border));
+  border-radius: var(--nx-radius-md);
+  background: rgb(var(--nx-surface));
+  color: rgb(var(--nx-fg));
+  font: inherit;
+  font-size: var(--nx-text-body);
+  line-height: 1.45;
+  caret-color: rgb(var(--nx-accent));
+  box-shadow: none;
+  transition:
+    background-color var(--nx-duration-fast) var(--nx-ease-smooth),
+    border-color var(--nx-duration-fast) var(--nx-ease-smooth),
+    box-shadow var(--nx-duration-fast) var(--nx-ease-smooth),
+    color var(--nx-duration-fast) var(--nx-ease-smooth);
+}
+
+:where(textarea) {
+  height: auto;
+  min-height: 88px;
+  padding: 10px 12px;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+:where(input::placeholder, textarea::placeholder) {
+  color: rgb(var(--nx-fg-muted-readable) / 0.78);
+  opacity: 1;
+}
+
+:where(input:hover, select:hover, textarea:hover) {
+  border-color: rgb(var(--nx-fg-muted) / 0.42);
+  background: rgb(var(--nx-surface-2) / 0.72);
+}
+
+:where(input:focus, select:focus, textarea:focus) {
+  background: rgb(var(--nx-surface-2));
+  border-color: rgb(var(--nx-accent) / 0.7);
+  box-shadow: 0 0 0 3px rgb(var(--nx-accent) / 0.12);
+}
+
+:where(input:focus-visible, select:focus-visible, textarea:focus-visible) {
+  outline: none;
+}
+
+:where(input:disabled, select:disabled, textarea:disabled) {
+  opacity: 0.45;
+  cursor: not-allowed;
+  background: rgb(var(--nx-bg));
+  border-style: dashed;
+}
+
+:where(input:read-only:not([type="checkbox"]):not([type="radio"])) {
+  background: rgb(var(--nx-bg));
+  color: rgb(var(--nx-fg-muted));
+}
+
+:where(input[aria-invalid="true"], select[aria-invalid="true"]) {
+  border-color: rgb(var(--nx-danger) / 0.8);
+}
+:where(input[aria-invalid="true"]:focus) {
+  box-shadow: 0 0 0 3px rgb(var(--nx-danger) / 0.16);
+}
+
+/*
+ * Chrome's autofill paints a bright yellow background that no amount of
+ * theming can reach, because it is applied by the browser and not by the
+ * page. The only way to keep it in the palette is to declare the
+ * autofill colours explicitly - and to say which of them to use.
+ */
+:where(input:-webkit-autofill, input:-webkit-autofill:hover) {
+  -webkit-text-fill-color: rgb(var(--nx-fg));
+  -webkit-box-shadow: 0 0 0 1000px rgb(var(--nx-surface-2)) inset;
+  caret-color: rgb(var(--nx-accent));
+  transition: background-color 600000s 0s;
+}
+
+/*
+ * A field INSIDE a field wrapper.
+ *
+ * `.nx-field` is a styled box - the omnibox, the find bar, the search box -
+ * and the control inside it is a bare input, not a field in its own right.
+ * The baseline above would give that input a border of its own, and a box
+ * inside a box is a bug, not a style.
+ *
+ * So a control that sits inside a wrapper sheds its own chrome and leaves
+ * the wrapper to do the drawing.
+ */
+:where(.nx-field > input, .nx-field > textarea, .nx-field > select) {
+  height: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+:where(.nx-field > input:focus, .nx-field > textarea:focus) {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+/*
+ * The wrapper draws the focus ring for the control inside it, so the inner
+ * input must not draw a second one. Without this the omnibox showed three
+ * rings at once: the input's own focus-visible outline, the wrapper's ring,
+ * and the glow the component set inline.
+ */
+.nx-field > input:focus-visible,
+.nx-field > textarea:focus-visible {
+  outline: none;
+}
+
+/*
+ * The wrapper takes the focus ring when a control inside it is focused.
+ *
+ * `.nx-field:focus` only fires when the wrapper itself is focused, which
+ * never happens - the wrapper is a div. Without this, focusing the
+ * omnibox would light up nothing at all.
+ */
+.nx-field:focus-within {
+  border-color: rgb(var(--nx-accent) / 0.6);
+  box-shadow:
+    0 0 0 1px rgb(var(--nx-accent) / 0.35),
+    0 0 0 4px rgb(var(--nx-accent) / 0.1);
+  outline: none;
+}
+
+/* ------------------------------------------------------------------ *
+ * Select
+ * ------------------------------------------------------------------ */
+
+:where(select) {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 32px;
+  cursor: pointer;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position:
+    calc(100% - 17px) calc(50% + 1px),
+    calc(100% - 12px) calc(50% + 1px);
+  background-size:
+    5px 5px,
+    5px 5px;
+  background-repeat: no-repeat;
+}
+
+/* The options list is drawn by the OS, so it cannot be themed. */
+:where(select option) {
+  background: rgb(var(--nx-surface));
+  color: rgb(var(--nx-fg));
+}
+
+/* ------------------------------------------------------------------ *
+ * Checkboxes and radios
+ * ------------------------------------------------------------------ */
+
+:where(input[type="checkbox"], input[type="radio"]) {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid rgb(var(--nx-border));
+  background: rgb(var(--nx-surface));
+  cursor: pointer;
+  flex: none;
+  transition:
+    background-color 140ms var(--nx-ease-smooth),
+    border-color 140ms var(--nx-ease-smooth);
+}
+
+:where(input[type="checkbox"]) {
+  border-radius: 4px;
+}
+
+:where(input[type="radio"]) {
+  border-radius: 999px;
+}
+
+:where(input[type="checkbox"]:hover, input[type="radio"]:hover) {
+  border-color: rgb(var(--nx-fg-muted) / 0.7);
+}
+
+:where(input[type="checkbox"]:checked, input[type="radio"]:checked) {
+  background: rgb(var(--nx-accent));
+  border-color: rgb(var(--nx-accent));
+}
+
+:where(input[type="checkbox"]:checked) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-size: 100%;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+:where(input[type="radio"]:checked) {
+  box-shadow: inset 0 0 0 3.5px rgb(var(--nx-surface));
+}
+
+:where(input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible) {
+  outline: 2px solid rgb(var(--nx-accent) / 0.85);
+  outline-offset: 2px;
+}
+
+/* ------------------------------------------------------------------ *
+ * Range
+ * ------------------------------------------------------------------ */
+
+:where(input[type="range"]) {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+:where(input[type="range"]::-webkit-slider-runnable-track) {
+  height: 3px;
+  border-radius: 999px;
+  background: rgb(var(--nx-border));
+}
+
+:where(input[type="range"]::-webkit-slider-thumb) {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5.5px;
+  border-radius: 999px;
+  background: rgb(var(--nx-accent));
+  border: 0;
+  box-shadow: var(--nx-shadow-sm);
+  transition: transform 140ms var(--nx-ease-smooth);
+}
+
+:where(input[type="range"]::-webkit-slider-thumb:hover) {
+  transform: scale(1.15);
+}
+
+:where(input[type="range"]::-moz-range-track) {
+  height: 3px;
+  border-radius: 999px;
+  background: rgb(var(--nx-border));
+}
+
+:where(input[type="range"]::-moz-range-thumb) {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(var(--nx-accent));
+}
+
+/* ------------------------------------------------------------------ *
+ * Buttons
+ * ------------------------------------------------------------------ */
+
+.nx-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: var(--nx-radius-sm);
+  background: rgb(var(--nx-surface-2));
+  color: rgb(var(--nx-fg));
+  font: inherit;
+  font-size: var(--nx-text-body);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color var(--nx-duration-fast) var(--nx-ease-smooth),
+    border-color var(--nx-duration-fast) var(--nx-ease-smooth),
+    color var(--nx-duration-fast) var(--nx-ease-smooth),
+    opacity var(--nx-duration-fast) var(--nx-ease-smooth),
+    box-shadow var(--nx-duration-fast) var(--nx-ease-smooth),
+    transform var(--nx-duration-fast) var(--nx-ease-snappy);
+}
+
+.nx-btn:hover:not(:disabled) {
+  background: rgb(var(--nx-fg) / 0.1);
+  border-color: rgb(var(--nx-fg-muted) / 0.42);
+  box-shadow: var(--nx-shadow-sm);
+}
+
+.nx-btn:active:not(:disabled) {
+  transform: translateY(1px) scale(0.985);
+}
+
+.nx-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+/* The primary action. In a monochrome palette it is a solid light block -
+   the strongest thing on the screen, which is the point of it being
+   primary. */
+.nx-btn-primary {
+  background: rgb(var(--nx-accent));
+  color: rgb(var(--nx-bg));
+  font-weight: 600;
+  border-color: rgb(var(--nx-accent));
+  box-shadow: var(--nx-shadow-sm);
+}
+
+.nx-btn-primary:hover:not(:disabled) {
+  background: rgb(var(--nx-fg));
+  border-color: rgb(var(--nx-fg));
+  box-shadow: var(--nx-shadow-md);
+}
+
+/* A quieter, outlined action. */
+.nx-btn-secondary {
+  background: transparent;
+  border-color: rgb(var(--nx-border));
+  color: rgb(var(--nx-fg));
+}
+
+.nx-btn-secondary:hover:not(:disabled) {
+  background: rgb(var(--nx-fg) / 0.06);
+  border-color: rgb(var(--nx-fg) / 0.28);
+}
+
+/* No chrome at all until it is hovered. */
+.nx-btn-ghost {
+  background: transparent;
+  border-color: transparent;
+  color: rgb(var(--nx-fg-muted));
+}
+
+.nx-btn-ghost:hover:not(:disabled) {
+  background: rgb(var(--nx-fg) / 0.07);
+  border-color: transparent;
+  color: rgb(var(--nx-fg));
+}
+
+.nx-btn-danger {
+  background: rgb(var(--nx-danger) / 0.12);
+  border-color: rgb(var(--nx-danger) / 0.35);
+  color: rgb(var(--nx-danger));
+}
+
+.nx-btn-danger:hover:not(:disabled) {
+  background: rgb(var(--nx-danger) / 0.2);
+  border-color: rgb(var(--nx-danger) / 0.55);
+}
+
+.nx-btn-sm {
+  height: 26px;
+  padding: 0 9px;
+  font-size: 11.5px;
+}
+
+.nx-btn-lg {
+  height: 40px;
+  padding: 0 18px;
+  font-size: 14px;
+}
+
+/*
+ * A button whose content is a single icon.
+ *
+ * `.nx-btn` carries a 32px min-height so text buttons keep a comfortable hit
+ * area, but an icon button is sized by its width/height utilities - without
+ * this override the min-height wins and a 28x28 control renders 28 wide and
+ * 32 tall, which reads as a slightly stretched square in a tight toolbar.
+ */
+.nx-icon-btn {
+  min-height: 0;
+  padding: 0;
+  gap: 0;
+}
+
+/* A toggle that is currently on - the hub and launcher buttons. */
+.nx-btn[aria-expanded="true"] {
+  background: rgb(var(--nx-accent) / 0.12);
+  color: rgb(var(--nx-accent));
+}
+
+/* The window close button: quiet until aimed at, then unmistakably red. */
+.nx-close-btn:hover:not(:disabled) {
+  background: rgb(var(--nx-danger) / 0.16);
+  border-color: transparent;
+  color: rgb(var(--nx-danger));
+  box-shadow: none;
+}
+
+/*
+ * The VPN status pill in the toolbar.
+ *
+ * Written as a component class rather than a pile of utilities: this
+ * stylesheet is imported after Tailwind's utilities, so any property set
+ * here beats a utility of the same specificity - and a pill that silently
+ * ignored its connected colour would be worse than no pill at all.
+ */
+.nx-vpn-pill {
+  height: 28px;
+  min-height: 0;
+  padding: 0 10px;
+  gap: 6px;
+  border-radius: 999px;
+  border: 1px solid rgb(var(--nx-border) / 0.8);
+  background: transparent;
+  color: rgb(var(--nx-fg-muted));
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.nx-vpn-pill:hover:not(:disabled) {
+  border-color: rgb(var(--nx-border));
+  background: rgb(var(--nx-fg) / 0.05);
+  color: rgb(var(--nx-fg));
+}
+
+.nx-vpn-pill[data-connected="true"],
+.nx-vpn-pill[data-connected="true"]:hover:not(:disabled) {
+  border-color: rgb(var(--nx-accent) / 0.4);
+  background: rgb(var(--nx-accent) / 0.12);
+  color: rgb(var(--nx-accent));
+}
+
+/* ------------------------------------------------------------------ *
+ * Surfaces
+ * ------------------------------------------------------------------ */
+
+.nx-card {
+  border: 1px solid rgb(var(--nx-border));
+  border-radius: var(--nx-radius-lg);
+  background:
+    linear-gradient(145deg, rgb(var(--nx-surface-2) / 0.28), transparent 52%),
+    rgb(var(--nx-surface));
+  box-shadow: var(--nx-shadow-sm);
+  transition:
+    border-color var(--nx-duration-base) var(--nx-ease-smooth),
+    box-shadow var(--nx-duration-base) var(--nx-ease-smooth),
+    transform var(--nx-duration-base) var(--nx-ease-snappy);
+}
+
+.nx-card:hover {
+  border-color: rgb(var(--nx-fg-muted) / 0.45);
+  box-shadow: var(--nx-shadow-md);
+  transform: translateY(-1px);
+}
+
+.nx-card-inset {
+  background: rgb(var(--nx-bg));
+  border: 1px solid rgb(var(--nx-border));
+  border-radius: var(--nx-radius-md);
+}
+
+.nx-frame,
+.nx-panel {
+  box-shadow: var(--nx-shadow-sm);
+  transition:
+    border-color var(--nx-duration-base) var(--nx-ease-smooth),
+    box-shadow var(--nx-duration-base) var(--nx-ease-smooth),
+    transform var(--nx-duration-base) var(--nx-ease-snappy);
+}
+
+.nx-frame:hover,
+.nx-panel:hover {
+  border-color: rgb(var(--nx-fg-muted) / 0.42);
+  box-shadow: var(--nx-shadow-md);
+}
+
+.nx-panel {
+  background:
+    linear-gradient(180deg, rgb(var(--nx-fg) / 0.025), transparent 35%),
+    rgb(var(--nx-surface));
+}
+
+.nx-wire-notch,
+.nx-wire-corners {
+  border-radius: var(--nx-radius-md);
+}
+
+.nx-scrollbar-y {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--nx-border)) transparent;
+}
+
+.nx-scrollbar-y::-webkit-scrollbar {
+  width: 8px;
+}
+
+.nx-scrollbar-y::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.nx-scrollbar-y::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: rgb(var(--nx-border));
+  background-clip: content-box;
+}
+
+.nx-scrollbar-y::-webkit-scrollbar-thumb:hover {
+  background: rgb(var(--nx-fg-muted) / 0.72);
+  background-clip: content-box;
+}
+
+.nx-divider {
+  height: 1px;
+  background: rgb(var(--nx-border));
+  border: 0;
+  margin: 0;
+}
+
+/* ------------------------------------------------------------------ *
+ * Badges, chips and pills
+ * ------------------------------------------------------------------ */
+
+.nx-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 7px;
+  border: 1px solid rgb(var(--nx-border));
+  border-radius: 999px;
+  background: rgb(var(--nx-surface-2) / 0.8);
+  color: rgb(var(--nx-fg-muted-readable));
+  font-size: var(--nx-text-caption);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.nx-badge-accent {
+  border-color: rgb(var(--nx-accent) / 0.35);
+  background: rgb(var(--nx-accent) / 0.12);
+  color: rgb(var(--nx-accent));
+}
+
+.nx-badge-success {
+  border-color: rgb(var(--nx-success) / 0.35);
+  background: rgb(var(--nx-success) / 0.12);
+  color: rgb(var(--nx-success));
+}
+
+.nx-badge-warning {
+  border-color: rgb(var(--nx-warning) / 0.35);
+  background: rgb(var(--nx-warning) / 0.12);
+  color: rgb(var(--nx-warning));
+}
+
+.nx-badge-danger {
+  border-color: rgb(var(--nx-danger) / 0.35);
+  background: rgb(var(--nx-danger) / 0.12);
+  color: rgb(var(--nx-danger));
+}
+
+/* A small state dot, the way a status is usually shown. */
+.nx-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+  flex: none;
+}
+
+.nx-dot-pulse {
+  animation: nx-dot-pulse 2.4s var(--nx-ease-smooth) infinite;
+}
+
+@keyframes nx-dot-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ * Type
+ * ------------------------------------------------------------------ */
+
+.nx-label {
+  display: block;
+  font-size: var(--nx-text-small);
+  font-weight: 500;
+  color: rgb(var(--nx-fg));
+}
+
+.nx-hint {
+  display: block;
+  margin-top: 3px;
+  font-size: var(--nx-text-caption);
+  line-height: 1.5;
+  color: rgb(var(--nx-fg-muted-readable));
+}
+
+.nx-mono {
+  font-family: var(--nx-font-mono);
+  font-size: 11.5px;
+  letter-spacing: -0.01em;
+}
+
+.nx-code {
+  display: block;
+  padding: 9px 11px;
+  border: 1px solid rgb(var(--nx-border));
+  border-radius: var(--nx-radius-md);
+  background: rgb(var(--nx-bg));
+  color: rgb(var(--nx-fg));
+  font-family: var(--nx-font-mono);
+  font-size: 11.5px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.nx-kbd {
+  display: inline-block;
+  min-width: 18px;
+  padding: 1px 5px;
+  border: 1px solid rgb(var(--nx-border));
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: rgb(var(--nx-surface-2));
+  color: rgb(var(--nx-fg-muted));
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.nx-link {
+  color: rgb(var(--nx-fg));
+  text-decoration: underline;
+  text-decoration-color: rgb(var(--nx-fg) / 0.35);
+  text-underline-offset: 2px;
+  cursor: pointer;
+  transition: text-decoration-color 140ms var(--nx-ease-smooth);
+}
+
+.nx-link:hover {
+  text-decoration-color: rgb(var(--nx-fg));
+}
+
+/* ------------------------------------------------------------------ *
+ * Tables
+ * ------------------------------------------------------------------ */
+
+.nx-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.nx-table th {
+  padding: 7px 10px;
+  border-bottom: 1px solid rgb(var(--nx-border));
+  color: rgb(var(--nx-fg-muted));
+  font-size: 10.5px;
+  font-weight: 600;
+  text-align: left;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+}
+
+.nx-table td {
+  padding: 9px 10px;
+  border-bottom: 1px solid rgb(var(--nx-border) / 0.6);
+  color: rgb(var(--nx-fg));
+  vertical-align: top;
+}
+
+.nx-table tbody tr {
+  transition: background-color 120ms var(--nx-ease-smooth);
+}
+
+.nx-table tbody tr:hover {
+  background: rgb(var(--nx-fg) / 0.04);
+}
+
+/* ------------------------------------------------------------------ *
+ * Progress and loading
+ * ------------------------------------------------------------------ */
+
+.nx-progress {
+  position: relative;
+  height: 4px;
+  border-radius: 999px;
+  background: rgb(var(--nx-border));
+  overflow: hidden;
+}
+
+.nx-progress > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: rgb(var(--nx-accent));
+  transition: width 240ms var(--nx-ease-smooth);
+}
+
+.nx-spinner {
+  width: 15px;
+  height: 15px;
+  border: 2px solid rgb(var(--nx-accent) / 0.25);
+  border-top-color: rgb(var(--nx-accent));
+  border-radius: 999px;
+  animation: nx-spin 720ms linear infinite;
+}
+
+/* A spinner for inline use beside small text. */
+.nx-spinner-sm {
+  width: 10px;
+  height: 10px;
+  border-width: 1.5px;
+}
+
+@keyframes nx-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/*
+ * A loading placeholder.
+ *
+ * The shimmer is a slow drift rather than a pulse: a pulse draws the eye
+ * to every empty box at once, and a slow drift reads as "this is still
+ * arriving" without competing with the content.
+ */
+.nx-skeleton {
+  border-radius: var(--nx-radius-sm);
+  background: linear-gradient(
+    90deg,
+    rgb(var(--nx-surface-2)) 0%,
+    rgb(var(--nx-fg) / 0.07) 50%,
+    rgb(var(--nx-surface-2)) 100%
+  );
+  background-size: 200% 100%;
+  animation: nx-shimmer 1.6s var(--nx-ease-smooth) infinite;
+}
+
+@keyframes nx-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ * Empty states
+ * ------------------------------------------------------------------ */
+
+.nx-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 34px 20px;
+  text-align: center;
+}
+
+.nx-empty-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: rgb(var(--nx-fg));
+}
+
+.nx-empty-body {
+  max-width: 34ch;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: rgb(var(--nx-fg-muted));
+}
+
+/* ------------------------------------------------------------------ *
+ * Tooltips
+ * ------------------------------------------------------------------ */
+
+.nx-tooltip {
+  position: relative;
+}
+
+.nx-tooltip::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 7px);
+  z-index: 80;
+  padding: 4px 8px;
+  border: 1px solid rgb(var(--nx-border));
+  border-radius: var(--nx-radius-sm);
+  background: rgb(var(--nx-surface-2));
+  color: rgb(var(--nx-fg));
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, 3px);
+  transition:
+    opacity 140ms var(--nx-ease-smooth),
+    transform 140ms var(--nx-ease-smooth);
+}
+
+.nx-tooltip:hover::after,
+.nx-tooltip:focus-visible::after {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+/* ------------------------------------------------------------------ *
+ * Segmented control
+ * ------------------------------------------------------------------ */
+
+.nx-segmented {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid rgb(var(--nx-border));
+  border-radius: var(--nx-radius-md);
+  background: rgb(var(--nx-bg));
+  box-shadow: var(--nx-shadow-sm);
+  box-shadow: inset 0 1px 0 rgb(var(--nx-fg) / 0.03), var(--nx-shadow-sm);
+}
+
+.nx-segmented > button {
+  flex: 1;
+  height: 26px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: calc(var(--nx-radius-md) - 3px);
+  background: transparent;
+  color: rgb(var(--nx-fg-muted));
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color var(--nx-duration-fast) var(--nx-ease-smooth),
+    color var(--nx-duration-fast) var(--nx-ease-smooth),
+    box-shadow var(--nx-duration-fast) var(--nx-ease-smooth);
+}
+
+.nx-segmented > button:hover {
+  color: rgb(var(--nx-fg));
+}
+
+.nx-segmented > button[aria-selected="true"],
+.nx-segmented > button[aria-pressed="true"] {
+  background: rgb(var(--nx-surface-2));
+  color: rgb(var(--nx-fg));
+  box-shadow: inset 0 1px 0 rgb(var(--nx-fg) / 0.08), var(--nx-shadow-sm);
+}
+
+/* Compact binary control used by settings and privacy surfaces. */
+.nx-toggle {
+  position: relative;
+  width: 36px;
+  height: 20px;
+  padding: 2px;
+  border: 1px solid rgb(var(--nx-border));
+  border-radius: 999px;
+  background: rgb(var(--nx-surface-2));
+  cursor: pointer;
+  transition:
+    background-color var(--nx-duration-fast) var(--nx-ease-smooth),
+    border-color var(--nx-duration-fast) var(--nx-ease-smooth);
+}
+
+.nx-toggle::after {
+  content: "";
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: rgb(var(--nx-fg-muted-readable));
+  box-shadow: var(--nx-shadow-sm);
+  transition: transform var(--nx-duration-fast) var(--nx-ease-snappy),
+    background-color var(--nx-duration-fast) var(--nx-ease-smooth);
+}
+
+.nx-toggle[aria-checked="true"],
+.nx-toggle[data-state="on"] {
+  border-color: rgb(var(--nx-accent) / 0.65);
+  background: rgb(var(--nx-accent) / 0.2);
+}
+
+.nx-toggle[aria-checked="true"]::after,
+.nx-toggle[data-state="on"]::after {
+  transform: translateX(16px);
+  background: rgb(var(--nx-accent));
+}
+
+/* ------------------------------------------------------------------ *
+ * Motion
+ * ------------------------------------------------------------------ */
+
+/*
+ * Everything that animates respects the user's preference.
+ *
+ * The base layer already stops animations outright; this stops the ones
+ * that are transitions and the ones that are decorative, which the base
+ * rule cannot reach because it only shortens the duration.
+ */
+@media (prefers-reduced-motion: reduce) {
+  :where(.nx-btn, .nx-input, .nx-table tbody tr, .nx-tooltip::after) {
+    transition: none !important;
+  }
+
+  :where(.nx-skeleton, .nx-spinner, .nx-dot-pulse) {
+    animation: none !important;
+  }
+}
+
+.nx-still *,
+.nx-idle * {
+  animation-play-state: paused !important;
+  transition-duration: 0.001ms !important;
+}
+
+/*
+ * And the same for low power mode, which is not about preference but
+ * about the machine.
+ */
+.nx-low-power :where(.nx-btn, .nx-input) {
+  transition: none !important;
+}
+
+.nx-low-power :where(.nx-skeleton, .nx-spinner, .nx-dot-pulse) {
+  animation: none !important;
+}
+
+/* Layout accents keep the browser shell calm while giving internal pages a
+   consistent editorial frame. */
+.nx-tile-grid {
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 16px;
+}
+
+.nx-page-shell {
+  position: relative;
+  min-height: 100%;
+}
+
+.nx-page-shell > header {
+  padding: 14px 0 16px;
+}
+
+.nx-newtab-shell {
+  padding-top: clamp(28px, 7vh, 72px);
+}
+
+.nx-browser-shell {
+  isolation: isolate;
+}
+
+.nx-browser-shell::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(80% 60% at 50% 0%, rgb(var(--nx-accent) / 0.035), transparent 70%),
+    linear-gradient(180deg, rgb(var(--nx-surface) / 0.18), transparent 22%);
+}
+
+.nx-chrome-topbar {
+  box-shadow: inset 0 -1px 0 rgb(var(--nx-fg) / 0.025);
+}
+
+.nx-omnibox-row {
+  background:
+    linear-gradient(180deg, rgb(var(--nx-surface) / 0.32), transparent),
+    rgb(var(--nx-bg));
+}

@@ -1,0 +1,38 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 340 100"
+  width="340"
+  height="100"
+  role="img"
+  aria-label="Nexus"
+>
+  <title>Nexus</title>
+  <defs>
+    <linearGradient id="nexus-lockup-word" x1="0" y1="0" x2="1" y2="0.35">
+      <stop offset="0" stop-color="#00F58C" />
+      <stop offset="1" stop-color="#B0FF3C" />
+    </linearGradient>
+  </defs>
+
+  <g transform="translate(27.5 27.5) scale(0.45)">
+      <path d="M62 50 A12 12 0 1 0 38 50 A12 12 0 1 0 62 50 Z" fill="#B0FF3C" />
+  <path d="M44 26 H56 V38 H44 Z" fill="#00F58C" />
+  <path d="M62 44 H74 V56 H62 Z" fill="#00F58C" />
+  <path d="M44 62 H56 V74 H44 Z" fill="#00F58C" />
+  <path d="M26 44 H38 V56 H26 Z" fill="#00F58C" />
+  <path d="M57 17 A7 7 0 1 0 43 17 A7 7 0 1 0 57 17 Z" fill="#00F58C" />
+  <path d="M76 50 A7 7 0 1 0 62 50 A7 7 0 1 0 76 50 Z" fill="#00F58C" />
+  <path d="M57 83 A7 7 0 1 0 43 83 A7 7 0 1 0 57 83 Z" fill="#00F58C" />
+  <path d="M43 50 A7 7 0 1 0 57 50 A7 7 0 1 0 43 50 Z" fill="#00F58C" />
+  </g>
+
+  <text
+    x="90"
+    y="70"
+    font-family="Inter, Montserrat, 'Segoe UI', system-ui, -apple-system, sans-serif"
+    font-size="52"
+    font-weight="900"
+    letter-spacing="8.3"
+    fill="url(#nexus-lockup-word)"
+  >NEXUS</text>
+</svg>
