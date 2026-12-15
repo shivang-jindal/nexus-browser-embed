@@ -1,19 +1,25 @@
 import { app, BrowserWindow } from "electron";
+import fs from "node:fs";
 import path from "node:path";
 import { registerNexusProtocol, installNexusHandler } from "./protocol";
 import { createNexusWindow, allControllers, snapshotSession, markAppQuitting } from "./browser/window-manager";
 import { registerAllHandlers } from "./handlers";
 import { initAuth } from "./handlers/auth";
 import { getDb, closeDb, stmt, toTs } from "./db";
-import { bootstrap } from "./bootstrap";
+import { bootstrap, getSettings } from "./bootstrap";
 import {
   loadFromCache,
   loadFilterLists,
 } from "./services/adblock";
 import { randomId } from "@nexus/shared/utils/id";
-import { upsertDownload } from "./handlers/data";
-import { NEW_TAB_URL } from "./browser/window-controller";
+import { upsertDownload, trackDownload, downloadById } from "./handlers/data";
+import { newTabTarget } from "./services/new-tab";
 import { loadSession, saveSession } from "./services/session";
+import {
+  mapDownloadItemState,
+  planDownloadSave,
+} from "./services/download-policy";
+import { emit } from "./ipc-registry";
 
 process.env.NX_APP_VERSION = app.getVersion();
 
@@ -80,33 +86,67 @@ function registerDownloads(profileId: string): void {
 
   sess.on("will-download", (_e, item) => {
     const id = randomId("dl");
+    trackDownload(id, item);
 
-    const resolvePath = (): string | null => {
-      const existing = item.getSavePath();
-      if (existing) return existing;
-      const dir = path.join(app.getPath("downloads"), item.getFilename());
-      item.setSavePath(dir);
-      return dir;
-    };
+    /*
+      Where the file goes.
 
-    const sync = (state: string): void => {
+      Both settings used to be decorative: every download was written to the
+      OS downloads folder without asking, whatever `downloadDir` said and
+      whatever `askWhereToSave` was set to. A plan with no save path makes
+      Electron show its own save dialog, which is exactly what "ask where to
+      save" means.
+    */
+    const settings = getSettings();
+    const plan = planDownloadSave({
+      filename: item.getFilename(),
+      existingPath: item.getSavePath(),
+      askWhereToSave: settings.askWhereToSave,
+      downloadDir: settings.downloadDir,
+      defaultDownloadsDir: app.getPath("downloads"),
+    });
+    if (plan.action === "keep") {
+      item.setSavePath(plan.path);
+    } else if (plan.action === "save") {
+      try {
+        fs.mkdirSync(path.dirname(plan.path), { recursive: true });
+        item.setSavePath(plan.path);
+      } catch (err) {
+        // A configured folder that cannot be created (unplugged drive, bad
+        // path) must not swallow the download: fall back to the OS folder.
+        console.warn("[downloads] falling back to the downloads folder:", err);
+        item.setSavePath(path.join(app.getPath("downloads"), path.basename(plan.path)));
+      }
+    } else {
+      item.setSaveDialogOptions({ defaultPath: plan.defaultPath });
+    }
+
+    const write = (state: ReturnType<typeof mapDownloadItemState>): void => {
       upsertDownload({
         id,
         url: item.getURL(),
         filename: item.getFilename(),
-        path: resolvePath(),
+        // Empty until the user has picked a location in the save dialog,
+        // which is the truth rather than a guessed path.
+        path: item.getSavePath() || null,
         total: item.getTotalBytes(),
         received: item.getReceivedBytes(),
         state,
         mime: item.getMimeType(),
         completedAt: state === "completed" ? toTs(new Date()) : null,
       });
+      const row = downloadById(id);
+      if (row) emit("downloads:onUpdated", row);
     };
 
-    sync("pending");
+    write("pending");
 
-    item.on("updated", (_event, state) => sync(state));
-    item.once("done", (_event, state) => sync(state));
+    item.on("updated", (_event, state) =>
+      write(mapDownloadItemState(state, item.isPaused())),
+    );
+    item.once("done", (_event, state) =>
+      write(mapDownloadItemState(state, false)),
+    );
   });
 }
 
@@ -181,7 +221,7 @@ void app.whenReady().then(() => {
       createNexusWindow({
         workspaceId: w.workspaceId,
         profileId,
-        urls: w.urls.length ? w.urls : [NEW_TAB_URL],
+        urls: w.urls.length ? w.urls : [newTabTarget()],
         ...(w.bounds ? { bounds: w.bounds } : {}),
       });
     }
@@ -198,7 +238,7 @@ void app.whenReady().then(() => {
       createNexusWindow({
         workspaceId,
         profileId,
-        urls: [NEW_TAB_URL],
+        urls: [newTabTarget()],
       });
     }
   });
@@ -232,5 +272,5 @@ function restoreUrls(workspaceId: string): string[] {
     "SELECT url FROM tabs WHERE workspace_id = ? ORDER BY position ASC LIMIT 32",
   ).all(workspaceId);
   const urls = rows.map((r) => r.url);
-  return urls.length ? urls : [NEW_TAB_URL];
+  return urls.length ? urls : [newTabTarget()];
 }

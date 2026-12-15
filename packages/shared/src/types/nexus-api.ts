@@ -578,6 +578,12 @@ export const IpcChannelSchema = {
   "downloads:list": { input: z.void(), result: DownloadsListResultSchema },
   "downloads:clear": { input: z.void(), result: z.void() },
   "downloads:cancel": { input: DownloadIdInputSchema, result: z.void() },
+  "downloads:pause": { input: DownloadIdInputSchema, result: DownloadSchema },
+  "downloads:resume": { input: DownloadIdInputSchema, result: DownloadSchema },
+  "downloads:chooseDir": {
+    input: z.void(),
+    result: z.object({ path: z.string().nullable() }),
+  },
   "downloads:open": { input: DownloadIdInputSchema, result: z.void() },
 
   /*
@@ -1694,10 +1700,17 @@ export const IpcEventSchema = {
   },
   /** Zen mode is per window, so the chrome is told directly. */
   "zen:onChanged": { payload: z.object({ active: z.boolean() }) },
-  /*
-   * `addon:onInstalled`, `downloads:onUpdated` and `vpn:onStatus` are gone.
+  /**
+   * A download started, progressed, paused, resumed or finished.
    *
-   * Nothing ever emitted any of them, so they were three promises in the
+   * Emitted from the one place that owns the DownloadItem, so the downloads
+   * page can show live progress instead of a snapshot taken when it opened.
+   */
+  "downloads:onUpdated": { payload: DownloadSchema },
+  /*
+   * `addon:onInstalled` and `vpn:onStatus` are gone.
+   *
+   * Nothing ever emitted either of them, so they were promises in the
    * contract that the app never kept. A contract that lists events nobody
    * sends is a contract that lies about what the app does.
    */
@@ -1796,6 +1809,9 @@ export type NexusApi = {
     list(): Promise<IpcResult<"downloads:list">>;
     clear(): Promise<IpcResult<"downloads:clear">>;
     cancel: Invoke<"downloads:cancel">;
+    pause: Invoke<"downloads:pause">;
+    resume: Invoke<"downloads:resume">;
+    chooseDir(): Promise<IpcResult<"downloads:chooseDir">>;
     open: Invoke<"downloads:open">;
   };
   dialogs: {

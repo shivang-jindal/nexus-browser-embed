@@ -3,6 +3,7 @@ import { getSettings } from "../bootstrap";
 import { stmt, toTs } from "../db";
 import type { Settings } from "@nexus/shared/types/browser";
 import type { RequestDecision } from "./request-policy";
+import { applySpellcheckSetting, globalContentRule } from "./content-policy";
 
 /**
  * Security enforcement.
@@ -221,6 +222,24 @@ export function siteDecision(details: {
     return { action: "cancel", reason: "This site is blocked." };
   }
 
+  /*
+    The global "block additional content types" switch.
+
+    It was a checkbox in Settings and nothing else: no code read it, so
+    turning it on left every script and frame loading exactly as before.
+  */
+  if (
+    globalContentRule({
+      blockScripts: s.blockScripts,
+      resourceType: details.resourceType,
+    }) === "block"
+  ) {
+    return {
+      action: "cancel",
+      reason: "Scripts and frames are blocked in Settings.",
+    };
+  }
+
   // Plain-http sub-resources are refused outright in the strict mode.
   if (s.blockInsecureContent && details.url.startsWith("http://")) {
     return { action: "cancel", reason: "Insecure content is blocked." };
@@ -302,6 +321,15 @@ export function applySettingsToSession(sess: Session): void {
   if (typeof withFirst.setHttpsFirstMode === "function") {
     withFirst.setHttpsFirstMode(s.httpsUpgrade ? "strict" : "off");
   }
+
+  /*
+    Spellcheck.
+
+    Every view was constructed with `spellcheck: true` hard-coded, so the
+    "Show spellcheck" switch in Settings changed a stored value and nothing
+    else. The session-level call is the one that can change it live.
+  */
+  applySpellcheckSetting(sess, s.spellcheck);
 
   // Cache ceiling. Electron renamed this API; try the modern form first.
   const withCache = sess as unknown as {

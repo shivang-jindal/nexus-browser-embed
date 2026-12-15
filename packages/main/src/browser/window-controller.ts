@@ -6,6 +6,8 @@ import { installNexusHandlerOn } from "../protocol";
 import { preloadPath } from "../paths";
 import type { Tab, TabState } from "@nexus/shared/types/browser";
 import { INTERNAL_PAGE_TITLES } from "@nexus/shared/types/internal-pages";
+import { getSettings } from "../bootstrap";
+import { newTabTarget } from "../services/new-tab";
 
 export const INTERNAL_SCHEME = "nexus";
 export const NEW_TAB_URL = "nexus://newtab";
@@ -218,7 +220,7 @@ export class NexusWindow {
         contextIsolation: true,
         nodeIntegration: false,
         sandbox: false, // the chrome bundle needs no node, but Vite HMR does in dev
-        spellcheck: true,
+        spellcheck: getSettings().spellcheck,
         // Dedicated non-persistent partition so the chrome UI is never subject
         // to the content blocker's hooks on a profile session.
         session: session.fromPartition("nexus-chrome", { cache: false }),
@@ -275,7 +277,9 @@ export class NexusWindow {
     active?: boolean;
   }): TabRuntime {
     const now = new Date();
-    const url = opts.url ?? NEW_TAB_URL;
+    // No URL means "a new tab", and a new tab opens whatever the user chose in
+    // Settings rather than a hard-coded page.
+    const url = opts.url ?? newTabTarget();
     const tab: Tab = {
       id: randomId("tab"),
       workspaceId: this.workspaceId,
@@ -335,7 +339,7 @@ export class NexusWindow {
         nodeIntegration: false,
         sandbox: true,
         webviewTag: false,
-        spellcheck: true,
+        spellcheck: getSettings().spellcheck,
         // Needed so the ad blocker can abort requests before they hit network.
         webSecurity: true,
         allowRunningInsecureContent: false,
@@ -612,7 +616,7 @@ export class NexusWindow {
         this.activateTab(nextId);
       } else {
         // A browser always keeps at least one tab.
-        this.createTab({ url: NEW_TAB_URL, active: true });
+        this.createTab({ active: true });
       }
     } else {
       this.applyLayout();

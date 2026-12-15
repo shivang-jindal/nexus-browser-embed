@@ -11,7 +11,7 @@ import {
   removeProfile,
   setDefaultProfile,
 } from "../services/profiles";
-import { NEW_TAB_URL } from "../browser/window-controller";
+import { newTabTarget } from "../services/new-tab";
 import { protonStatus } from "../services/proton";
 
 /**
@@ -62,7 +62,7 @@ function switchToProfile(profileId: string, previous: BrowserWindow | null): voi
   createNexusWindow({
     workspaceId: firstWorkspaceId(profileId),
     profileId,
-    urls: [NEW_TAB_URL],
+    urls: [newTabTarget()],
   });
 
   if (previous && !previous.isDestroyed()) {

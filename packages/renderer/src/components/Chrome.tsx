@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Tab, Workspace } from "@nexus/shared/types/browser";
 import type { IpcEventPayload } from "@nexus/shared/types/nexus-api";
-import { nexus, NEW_TAB_URL, isForegroundTab } from "../lib/api";
+import { nexus, isForegroundTab } from "../lib/api";
 import { useSettingsSnapshot } from "../lib/settings";
 import { TabStrip } from "./TabStrip";
 import { Omnibox } from "./Omnibox";
@@ -219,8 +219,13 @@ const offUpdate = nexus.events.on("tabs:onUpdated", (tab) => {
   /* ------------------------------- actions ------------------------------- */
   const newTab = useCallback(
     (url?: string) => {
+      /*
+        With no explicit URL the main process decides what a new tab is: it is
+        the only place that can read the newTabUrl setting. Sending the old
+        hard-coded nexus://newtab here would override that choice.
+      */
       void nexus.tabs
-        .create({ workspaceId: workspace?.id ?? "", url: url ?? NEW_TAB_URL })
+        .create({ workspaceId: workspace?.id ?? "", ...(url ? { url } : {}) })
         .then((tab) => setActiveId(tab.id));
     },
     [workspace?.id],

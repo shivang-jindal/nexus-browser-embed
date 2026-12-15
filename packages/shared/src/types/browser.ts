@@ -105,6 +105,7 @@ export const DownloadStateSchema = z.enum([
   "cancelled",
   "interrupted",
 ]);
+export type DownloadState = z.infer<typeof DownloadStateSchema>;
 
 export const DownloadSchema = z.object({
   id: z.string(),

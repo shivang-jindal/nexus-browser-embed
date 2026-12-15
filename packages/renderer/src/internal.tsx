@@ -30,6 +30,7 @@ import type {
   SearchResult,
 } from "@nexus/shared/types/browser";
 import { WALLPAPERS } from "@nexus/shared/types/browser";
+import { normalizeNewTabUrl } from "@nexus/shared/utils/url";
 import "./styles/theme.css";
 import "./styles/components.css";
 
@@ -854,14 +855,55 @@ function AddBookmarkForm({ onAdded }: { onAdded: () => void }) {
 
 function DownloadsPage() {
   const [rows, setRows] = useState<Download[]>([]);
+  const [error, setError] = useState<string | null>(null);
+
   const load = (): void => {
     void nexus.downloads.list().then(setRows).catch(() => {});
   };
-  useEffect(load, []);
+
+  useEffect(() => {
+    load();
+    /*
+      Live progress.
+
+      Main emits one event per DownloadItem state change, so the bar moves
+      while the file arrives instead of freezing at whatever the list said
+      when the page opened. The event carries the whole row, so a new download
+      can be inserted and an existing one replaced without a second query.
+    */
+    const off = nexus.events.on("downloads:onUpdated", (d) => {
+      setRows((prev) => {
+        const at = prev.findIndex((r) => r.id === d.id);
+        if (at === -1) return [d, ...prev];
+        const next = [...prev];
+        next[at] = d;
+        return next;
+      });
+    });
+    return off;
+  }, []);
+
+  /**
+   * Run one download action.
+   *
+   * Pause and resume can legitimately fail - the transfer may have finished
+   * between the click and the call - so the failure is shown rather than
+   * swallowed, and the list is re-read either way.
+   */
+  const act = async (action: () => Promise<unknown>): Promise<void> => {
+    setError(null);
+    try {
+      await action();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+    load();
+  };
 
   return (
     <Page title="Downloads">
       <Card>
+        {error && <p className="mb-3 text-[12px] text-danger">{error}</p>}
         {rows.length === 0 && <p className="text-sm text-fg-muted">No downloads yet.</p>}
         {rows.map((d) => (
           <div
@@ -888,20 +930,38 @@ function DownloadsPage() {
               </p>
             </div>
             <button
-              className="nx-btn nx-btn-ghost h-7 px-2 text-[11px]"
+              className="nx-btn nx-btn-ghost h-7 px-2 text-[11px] disabled:opacity-40"
+              disabled={!d.path}
               onClick={() => void nexus.downloads.open({ id: d.id })}
             >
               Show
             </button>
-            {(d.state === "downloading" || d.state === "pending") && (
+            {d.state === "downloading" && (
+              <button
+                className="nx-btn nx-btn-ghost h-7 px-2 text-[11px]"
+                aria-label={`Pause ${d.filename}`}
+                onClick={() => void act(() => nexus.downloads.pause({ id: d.id }))}
+              >
+                Pause
+              </button>
+            )}
+            {d.state === "paused" && (
+              <button
+                className="nx-btn nx-btn-ghost h-7 px-2 text-[11px]"
+                aria-label={`Resume ${d.filename}`}
+                onClick={() => void act(() => nexus.downloads.resume({ id: d.id }))}
+              >
+                Resume
+              </button>
+            )}
+            {(d.state === "downloading" ||
+              d.state === "pending" ||
+              d.state === "paused") && (
               <button
                 className="nx-btn nx-btn-ghost h-7 px-2 text-[11px]"
                 style={{ color: "rgb(var(--nx-danger))" }}
                 aria-label={`Cancel ${d.filename}`}
-                onClick={async () => {
-                  await nexus.downloads.cancel({ id: d.id });
-                  load();
-                }}
+                onClick={() => void act(() => nexus.downloads.cancel({ id: d.id }))}
               >
                 Cancel
               </button>
@@ -912,10 +972,7 @@ function DownloadsPage() {
       {rows.length > 0 && (
         <button
           className="nx-btn nx-btn-ghost px-4 py-2 text-[13px]"
-          onClick={async () => {
-            await nexus.downloads.clear();
-            load();
-          }}
+          onClick={() => void act(() => nexus.downloads.clear())}
         >
           Clear completed
         </button>
@@ -2457,6 +2514,15 @@ function SettingsPage() {
   const [siteDisplay, setSiteDisplay] = useState<
     Array<{ origin: string; zoom: number; desktop: boolean }>
   >([]);
+  /**
+   * The new-tab URL being edited.
+   *
+   * Null means "not editing": the field shows the saved value. Keeping the
+   * draft separate from the setting means a half-typed URL is never written,
+   * and the error is shown next to the field instead of failing silently.
+   */
+  const [newTabDraft, setNewTabDraft] = useState<string | null>(null);
+  const [newTabError, setNewTabError] = useState<string | null>(null);
 
   const refreshSiteDisplay = useCallback((): void => {
     void nexus.site
@@ -2483,6 +2549,23 @@ function SettingsPage() {
 
   const set = async (patch: Partial<typeof s>): Promise<void> => {
     setS(await nexus.settings.update({ patch }));
+  };
+
+  const saveNewTabUrl = async (): Promise<void> => {
+    const normalized = normalizeNewTabUrl(newTabDraft ?? s.newTabUrl);
+    if (!normalized) {
+      setNewTabError(
+        "Enter an http(s) address, or a nexus:// page that exists.",
+      );
+      return;
+    }
+    try {
+      await set({ newTabUrl: normalized });
+      setNewTabDraft(null);
+      setNewTabError(null);
+    } catch (err) {
+      setNewTabError(err instanceof Error ? err.message : String(err));
+    }
   };
 
   const Toggle = ({
@@ -2711,6 +2794,43 @@ function SettingsPage() {
 
       <Card>
         <H2>Browser</H2>
+        <div className="border-b border-border/40 py-3">
+          <span className="block text-[13px]">New tab page</span>
+          <span className="block text-[11px] text-fg-muted">
+            Where a new tab opens. An http(s) address, or a nexus:// page.
+          </span>
+          <div className="mt-2 flex gap-2">
+            <input
+              value={newTabDraft ?? s.newTabUrl}
+              onChange={(e) => {
+                setNewTabDraft(e.target.value);
+                setNewTabError(null);
+              }}
+              placeholder="nexus://newtab"
+              aria-label="New tab page"
+              className="nx-field h-9 min-w-0 flex-1 px-3 text-[12px]"
+            />
+            <button
+              onClick={() => void saveNewTabUrl()}
+              className="nx-btn nx-btn-primary h-9 shrink-0 px-3 text-[12px]"
+            >
+              Save
+            </button>
+            <button
+              onClick={() => {
+                setNewTabDraft(null);
+                setNewTabError(null);
+                void set({ newTabUrl: "nexus://newtab" });
+              }}
+              className="nx-btn nx-btn-ghost h-9 shrink-0 px-3 text-[12px]"
+            >
+              Reset
+            </button>
+          </div>
+          {newTabError && (
+            <p className="mt-1.5 text-[11px] text-danger">{newTabError}</p>
+          )}
+        </div>
         <SearchEnginePicker value={s.searchEngine} onPick={(id) => void set({ searchEngine: id })} />
         <label className="flex items-center justify-between gap-4 border-b border-border/40 py-3">
           <span className="text-[13px]">
@@ -2726,8 +2846,40 @@ function SettingsPage() {
             Run setup
           </button>
         </label>
+        <label className="flex items-center justify-between gap-4 border-b border-border/40 py-3">
+          <span className="min-w-0">
+            <span className="block text-[13px]">Download folder</span>
+            <span className="block truncate text-[11px] text-fg-muted">
+              {s.downloadDir ?? "System downloads folder"}
+            </span>
+          </span>
+          <span className="flex shrink-0 gap-2">
+            <button
+              className="nx-btn nx-btn-ghost h-8 px-3 text-[12px]"
+              onClick={() => {
+                void nexus.downloads
+                  .chooseDir()
+                  .then((picked) =>
+                    picked.path ? set({ downloadDir: picked.path }) : undefined,
+                  )
+                  .catch(() => {});
+              }}
+            >
+              Choose…
+            </button>
+            {s.downloadDir && (
+              <button
+                className="nx-btn nx-btn-ghost h-8 px-3 text-[12px]"
+                onClick={() => void set({ downloadDir: null })}
+              >
+                Reset
+              </button>
+            )}
+          </span>
+        </label>
         <Toggle
           label="Ask where to save downloads"
+          hint="Show the save dialog for every download instead of saving straight to the folder above"
           value={s.askWhereToSave}
           onToggle={(v) => void set({ askWhereToSave: v })}
         />

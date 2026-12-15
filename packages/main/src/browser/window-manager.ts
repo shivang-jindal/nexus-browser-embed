@@ -6,6 +6,8 @@ import { emit, registerChromeTarget, forgetChromeTarget } from "../ipc-registry"
 import { distRenderer, brandIconPath } from "../paths";
 import { recordVisit } from "../handlers/data";
 import { saveSession, type SavedWindow } from "../services/session";
+import { getSettings } from "../bootstrap";
+import { newTabTarget } from "../services/new-tab";
 
 const controllers = new Map<number, NexusWindowType>();
 
@@ -87,7 +89,8 @@ export function createNexusWindow(opts: CreateWindowOptions): NexusWindowType {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
-      spellcheck: true,
+      // The chrome has text fields too, and the setting is the user's.
+      spellcheck: getSettings().spellcheck,
     },
   });
 
@@ -125,7 +128,7 @@ export function createNexusWindow(opts: CreateWindowOptions): NexusWindowType {
   // registry needs to know which WebContents actually renders the UI.
   registerChromeTarget(win.id, ctl.chrome.webContents);
 
-  const urls = opts.urls?.length ? opts.urls : ["nexus://newtab"];
+  const urls = opts.urls?.length ? opts.urls : [newTabTarget()];
   for (const url of urls) {
     ctl.createTab({ url, active: false });
   }

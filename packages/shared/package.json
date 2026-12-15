@@ -14,7 +14,8 @@
     "./store/primitives": "./dist/src/store/primitives.js",
     "./utils/id": "./dist/src/utils/id.js",
     "./utils/date": "./dist/src/utils/date.js",
-    "./utils/badge": "./dist/src/utils/badge.js"
+    "./utils/badge": "./dist/src/utils/badge.js",
+    "./utils/url": "./dist/src/utils/url.js"
   },
   "dependencies": {
     "zod": "^3.25.76",

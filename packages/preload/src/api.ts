@@ -149,6 +149,9 @@ export const api: NexusApi = {
     list: () => invoke("downloads:list", undefined),
     clear: () => invoke("downloads:clear", undefined),
     cancel: (i) => invoke("downloads:cancel", i),
+    pause: (i) => invoke("downloads:pause", i),
+    resume: (i) => invoke("downloads:resume", i),
+    chooseDir: () => invoke("downloads:chooseDir", undefined),
     open: (i) => invoke("downloads:open", i),
   },
   dialogs: {

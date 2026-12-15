@@ -1,7 +1,9 @@
 import { randomId } from "@nexus/shared/utils/id";
 import { registerIpc } from "../ipc-registry";
 import { getDb, stmt, tx, toTs, fromTs } from "../db";
-import { shell } from "electron";
+import { BrowserWindow, dialog, shell } from "electron";
+import type { DownloadItem } from "electron";
+import { getSettings } from "../bootstrap";
 import { onSensitiveUrl } from "../services/privacy-leak";
 import type {
   Bookmark,
@@ -206,6 +208,31 @@ const toDownload = (r: DownloadRow): Download => ({
 const SELECT_DOWNLOAD = "SELECT * FROM downloads";
 const SELECT_DOWNLOAD_BY_ID = `${SELECT_DOWNLOAD} WHERE id = ?`;
 
+/** One stored download, or null. */
+export function downloadById(id: string): Download | null {
+  const row = stmt<DownloadRow, [string]>(SELECT_DOWNLOAD_BY_ID).get(id);
+  return row ? toDownload(row) : null;
+}
+
+/**
+ * The DownloadItems that are still alive, keyed by the id stored in the
+ * database.
+ *
+ * A row in SQLite is a record; it is not the download. Cancelling used to just
+ * rewrite the row to "cancelled" while the transfer kept running, and pause
+ * had no way to reach the thing it was supposed to pause. The listener in
+ * index.ts hands the item over here when it starts and it is dropped when it
+ * finishes.
+ */
+const activeDownloads = new Map<string, DownloadItem>();
+
+export function trackDownload(id: string, item: DownloadItem): void {
+  activeDownloads.set(id, item);
+  item.once("done", () => {
+    if (activeDownloads.get(id) === item) activeDownloads.delete(id);
+  });
+}
+
 /**
  * Insert or update a download row.
  *
@@ -261,9 +288,56 @@ export function registerDownloadHandlers(): void {
   });
 
   registerIpc("downloads:cancel", (_e, input) => {
+    // Cancel the transfer itself when it is still alive, then record it. The
+    // record alone used to be the whole implementation, so the file kept
+    // downloading after the user had been told it was cancelled.
+    const item = activeDownloads.get(input.id);
+    if (item) {
+      activeDownloads.delete(input.id);
+      item.cancel();
+    }
     stmt<unknown, [string]>("UPDATE downloads SET state = 'cancelled' WHERE id = ?").run(
       input.id,
     );
+  });
+
+  registerIpc("downloads:pause", (_e, input) => {
+    const item = activeDownloads.get(input.id);
+    if (!item) throw new Error("That download is not running any more.");
+    item.pause();
+    stmt<unknown, [string]>("UPDATE downloads SET state = 'paused' WHERE id = ?").run(
+      input.id,
+    );
+    const row = downloadById(input.id);
+    if (!row) throw new Error(`Unknown download: ${input.id}`);
+    return row;
+  });
+
+  registerIpc("downloads:resume", (_e, input) => {
+    const item = activeDownloads.get(input.id);
+    if (!item) throw new Error("That download is not running any more.");
+    item.resume();
+    stmt<unknown, [string]>(
+      "UPDATE downloads SET state = 'downloading' WHERE id = ?",
+    ).run(input.id);
+    const row = downloadById(input.id);
+    if (!row) throw new Error(`Unknown download: ${input.id}`);
+    return row;
+  });
+
+  registerIpc("downloads:chooseDir", async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const options: Electron.OpenDialogOptions = {
+      title: "Download folder",
+      properties: ["openDirectory", "createDirectory"],
+    };
+    const current = getSettings().downloadDir;
+    if (current) options.defaultPath = current;
+
+    const result = win
+      ? await dialog.showOpenDialog(win, options)
+      : await dialog.showOpenDialog(options);
+    return { path: result.canceled ? null : (result.filePaths[0] ?? null) };
   });
 
   registerIpc("downloads:open", (_e, input) => {

@@ -7,6 +7,13 @@ export default defineConfig({
     environment: "node",
     globals: false,
     reporters: ["default"],
+    /*
+     * The id test runs 20,000 iterations of three assertions to prove a
+     * property rather than spot-check it. That is minutes of `expect` calls on
+     * a slow machine and seconds on a fast one, so the default 5 s limit is a
+     * machine-speed test rather than a correctness one.
+     */
+    testTimeout: 120_000,
   },
   resolve: {
     alias: {
