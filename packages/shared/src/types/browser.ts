@@ -182,9 +182,16 @@ export const SettingsSchema = z.object({
   contentBlockingEnabled: z.boolean(),
   blockTrackers: z.boolean(),
   blockScripts: z.boolean(),
-  vpnEnabled: z.boolean(),
+  /*
+   * `vpnEnabled` and `vpnBypassLocal` were removed.
+   *
+   * The tunnel is configured on the VPN page, where the proxy endpoint, kill
+   * switch and split-tunnelling list live together in one state. A pair of
+   * settings toggles could only ever mirror part of that - and a second
+   * control over the same state is a way for the two to disagree. The VPN
+   * page is the surface that can actually describe what is connected.
+   */
   vpnRegion: z.string(),
-  vpnBypassLocal: z.boolean(),
   downloadDir: z.string().nullable(),
   askWhereToSave: z.boolean(),
   spellcheck: z.boolean(),
@@ -312,9 +319,7 @@ export const DEFAULT_SETTINGS: Settings = {
   contentBlockingEnabled: true,
   blockTrackers: true,
   blockScripts: false,
-  vpnEnabled: false,
   vpnRegion: "auto",
-  vpnBypassLocal: true,
   downloadDir: null,
   askWhereToSave: true,
   spellcheck: true,

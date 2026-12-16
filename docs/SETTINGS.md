@@ -49,9 +49,59 @@ actually exist are accepted. `javascript:`, `file:`, `data:` and unknown interna
 hosts are refused - a new-tab page that runs code on every new tab is a trap,
 not a preference.
 
+## Homepage
+
+| Setting | Enforced in | What it does |
+| --- | --- | --- |
+| `homepage` | `services/startup.ts` → `homepageTarget`, used by `index.ts` when there is no session to restore, and when a window is reopened after the last one closed | The page the browser opens when it starts fresh. |
+
+Same validation as the new-tab URL, for the same reason: it is a value from a
+database row that gets navigated to automatically. A restored session still
+wins - the homepage is the fallback, not a replacement for "continue where you
+left off".
+
+## Clear on exit
+
+| Setting | Enforced in | What it does |
+| --- | --- | --- |
+| `clearOnExit` | `services/clear-on-exit.ts`, called from `before-quit` in `index.ts` | On quit, clears cookies, site storage, the HTTP cache and HTTP auth for every profile session. |
+
+The quit is held (`event.preventDefault`) until the clearing finishes, then
+re-issued. What it deliberately does **not** touch: history, downloads,
+bookmarks, open tabs, and the password vault - those are durable user data, and
+a toggle called "clear browsing data" should not quietly delete them. If a
+session fails to clear, the others still run and the failure is logged.
+
+## Vault
+
+| Setting | Enforced in | What it does |
+| --- | --- | --- |
+| `vaultEnabled` | `vault:*` handlers | Turns saved-password storage on or off. |
+| `vaultAutoLockSeconds` | `services/auto-lock.ts`, checked by `index.ts` against `powerMonitor.getSystemIdleTime()` | Re-locks the app after this many seconds without keyboard or mouse input. 0 disables it. |
+| `vaultRequireRevealConfirmation` | `vault:reveal` in `handlers/security.ts` via `services/vault-policy.ts` | Shows a native confirmation before a stored secret is decrypted. Declining returns `password: null`; the renderer keeps the mask. |
+
+**Honest limits.** Auto-lock only applies when a passphrase lock is configured
+*and* an account with a passphrase exists - locking with no way back in would be
+a one-way door. The idle time is the OS's, so it means "the person is away from
+the machine", not "the browser is in the background". The reveal confirmation is
+enforced in the main process (a native dialog the renderer cannot dismiss), not
+drawn by the page.
+
+## Removed: VPN toggles
+
+`vpnEnabled` and `vpnBypassLocal` were removed from Settings and from
+`SettingsSchema`. The tunnel has its own configuration on the VPN page - proxy
+endpoint, kill switch, bypass list - backed by `vpn:connect` / `vpn:configure`.
+A pair of settings toggles could only mirror part of that state, and a second
+control over one piece of state is how the two end up disagreeing. The Settings
+page now links to the VPN page instead.
+
 ## Tests
 
-`tests/unit/download-policy.test.ts`, `tests/unit/content-policy.test.ts` and
-`tests/unit/url.test.ts` cover the decisions above: path selection and filename
-containment, Electron-to-app state mapping, the script/frame rule, spellcheck
-degradation, and new-tab URL validation.
+`tests/unit/download-policy.test.ts`, `tests/unit/content-policy.test.ts`,
+`tests/unit/url.test.ts`, `tests/unit/auto-lock.test.ts`,
+`tests/unit/clear-on-exit.test.ts` and `tests/unit/vault-policy.test.ts` cover
+the decisions above: path selection and filename containment,
+Electron-to-app state mapping, the script/frame rule, spellcheck degradation,
+new-tab and homepage URL validation, the auto-lock conditions, exit-clearing
+(including partial failure), and the reveal-confirmation policy.

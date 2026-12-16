@@ -48,6 +48,25 @@ export function isUnlocked(): boolean {
   return unlocked;
 }
 
+/** True when an account with a passphrase exists, so unlocking is possible. */
+export function hasLocalPassphrase(): boolean {
+  return listAccounts().some((a) => a.hasPassword);
+}
+
+/**
+ * Close the gate again.
+ *
+ * Called by the idle auto-lock watcher. Refuses when no lock is configured:
+ * with nothing to unlock with, "locking" would only cover the UI with a gate
+ * that cannot be opened. Returns whether the app is now locked.
+ */
+export function lockNow(): boolean {
+  if (!getLockSetting()) return false;
+  if (!hasLocalPassphrase()) return false;
+  unlocked = false;
+  return true;
+}
+
 /**
  * The single choke point for the lock.
  *

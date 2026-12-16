@@ -340,6 +340,20 @@ const offUpdate = nexus.events.on("tabs:onUpdated", (tab) => {
   }, []);
   useEffect(refreshGate, [refreshGate]);
 
+  /*
+   * Re-check the gate while the chrome is open.
+   *
+   * The gate can close without the renderer doing anything: the idle
+   * auto-lock (`vaultAutoLockSeconds`) shuts it in the main process. Without
+   * this poll the overlay would only appear after the next failed vault call,
+   * which looks like a bug rather than a lock. One cheap IPC every fifteen
+   * seconds is a fair price for a lock that visibly engages.
+   */
+  useEffect(() => {
+    const timer = window.setInterval(refreshGate, 15_000);
+    return () => window.clearInterval(timer);
+  }, [refreshGate]);
+
   /* ------------------------------ split view ------------------------------ */
   /**
    * The split state comes from main, not from a local copy.

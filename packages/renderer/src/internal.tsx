@@ -1183,6 +1183,8 @@ function PasswordsPage() {
     setBusy(true);
     try {
       const { password } = await nexus.vault.reveal({ id });
+      // null means the confirmation prompt was declined - keep the mask.
+      if (password === null) return;
       setRevealed((p) => ({ ...p, [id]: password }));
     } catch {
       setRevealed((p) => ({ ...p, [id]: "Unavailable" }));
@@ -1572,6 +1574,35 @@ function SecurityPage() {
           value={s.vaultEnabled}
           onToggle={(v) => void set({ vaultEnabled: v })}
         />
+        <Toggle
+          label="Confirm before revealing a password"
+          hint="Ask in a native dialog before a stored secret is decrypted"
+          value={s.vaultRequireRevealConfirmation}
+          onToggle={(v) => void set({ vaultRequireRevealConfirmation: v })}
+        />
+        <label className="flex items-center justify-between gap-4 border-b border-border/40 py-3 last:border-0">
+          <span className="min-w-0">
+            <span className="block text-[13px]">Lock after idle</span>
+            <span className="block text-[11px] text-fg-muted">
+              Re-lock Nexus after this long without keyboard or mouse input.
+              Needs a device passphrase; 0 disables it.
+            </span>
+          </span>
+          <select
+            value={s.vaultAutoLockSeconds}
+            onChange={(e) => void set({ vaultAutoLockSeconds: Number(e.target.value) })}
+            aria-label="Lock after idle"
+            className="nx-field h-8 shrink-0 px-2 text-[12px]"
+          >
+            <option value={0}>Never</option>
+            <option value={60}>1 minute</option>
+            <option value={300}>5 minutes</option>
+            <option value={900}>15 minutes</option>
+            <option value={1800}>30 minutes</option>
+            <option value={3600}>1 hour</option>
+            <option value={86400}>24 hours</option>
+          </select>
+        </label>
         <div className="flex flex-wrap gap-2 pt-3">
           <button
             onClick={async () => {
@@ -2496,6 +2527,85 @@ function BackendCard() {
   );
 }
 
+/**
+ * A URL setting with its own draft state.
+ *
+ * The draft is local so a half-typed URL is never written, and the error is
+ * shown next to the field instead of failing silently. Save normalises the
+ * value first - the same rule the main process applies on the way out.
+ */
+function UrlSetting({
+  label,
+  hint,
+  value,
+  placeholder,
+  onSave,
+  onReset,
+}: {
+  label: string;
+  hint: string;
+  value: string;
+  placeholder: string;
+  onSave: (next: string) => Promise<void>;
+  onReset?: () => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const save = async (): Promise<void> => {
+    const normalized = normalizeNewTabUrl(draft ?? value);
+    if (!normalized) {
+      setError("Enter an http(s) address, or a nexus:// page that exists.");
+      return;
+    }
+    try {
+      await onSave(normalized);
+      setDraft(null);
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  return (
+    <div className="border-b border-border/40 py-3">
+      <span className="block text-[13px]">{label}</span>
+      <span className="block text-[11px] text-fg-muted">{hint}</span>
+      <div className="mt-2 flex gap-2">
+        <input
+          value={draft ?? value}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            setError(null);
+          }}
+          placeholder={placeholder}
+          aria-label={label}
+          className="nx-field h-9 min-w-0 flex-1 px-3 text-[12px]"
+        />
+        <button
+          onClick={() => void save()}
+          className="nx-btn nx-btn-primary h-9 shrink-0 px-3 text-[12px]"
+        >
+          Save
+        </button>
+        {onReset && (
+          <button
+            onClick={() => {
+              setDraft(null);
+              setError(null);
+              onReset();
+            }}
+            className="nx-btn nx-btn-ghost h-9 shrink-0 px-3 text-[12px]"
+          >
+            Reset
+          </button>
+        )}
+      </div>
+      {error && <p className="mt-1.5 text-[11px] text-danger">{error}</p>}
+    </div>
+  );
+}
+
 function SettingsPage() {
   const [s, setS] = useState<Awaited<ReturnType<typeof nexus.settings.get>> | null>(
     null,
@@ -2514,15 +2624,6 @@ function SettingsPage() {
   const [siteDisplay, setSiteDisplay] = useState<
     Array<{ origin: string; zoom: number; desktop: boolean }>
   >([]);
-  /**
-   * The new-tab URL being edited.
-   *
-   * Null means "not editing": the field shows the saved value. Keeping the
-   * draft separate from the setting means a half-typed URL is never written,
-   * and the error is shown next to the field instead of failing silently.
-   */
-  const [newTabDraft, setNewTabDraft] = useState<string | null>(null);
-  const [newTabError, setNewTabError] = useState<string | null>(null);
 
   const refreshSiteDisplay = useCallback((): void => {
     void nexus.site
@@ -2549,23 +2650,6 @@ function SettingsPage() {
 
   const set = async (patch: Partial<typeof s>): Promise<void> => {
     setS(await nexus.settings.update({ patch }));
-  };
-
-  const saveNewTabUrl = async (): Promise<void> => {
-    const normalized = normalizeNewTabUrl(newTabDraft ?? s.newTabUrl);
-    if (!normalized) {
-      setNewTabError(
-        "Enter an http(s) address, or a nexus:// page that exists.",
-      );
-      return;
-    }
-    try {
-      await set({ newTabUrl: normalized });
-      setNewTabDraft(null);
-      setNewTabError(null);
-    } catch (err) {
-      setNewTabError(err instanceof Error ? err.message : String(err));
-    }
   };
 
   const Toggle = ({
@@ -2780,57 +2864,51 @@ function SettingsPage() {
           onToggle={(v) => void set({ blockScripts: v })}
         />
         <Toggle
-          label="Tunnel (VPN)"
-          hint="Route traffic through your configured proxy endpoint"
-          value={s.vpnEnabled}
-          onToggle={(v) => void set({ vpnEnabled: v })}
+          label="Clear browsing data on exit"
+          hint="Delete cookies, site storage, the HTTP cache and HTTP auth when Nexus quits. History, downloads, bookmarks, saved tabs and the password vault are kept."
+          value={s.clearOnExit}
+          onToggle={(v) => void set({ clearOnExit: v })}
         />
-        <Toggle
-          label="Bypass tunnel for local addresses"
-          value={s.vpnBypassLocal}
-          onToggle={(v) => void set({ vpnBypassLocal: v })}
-        />
+        {/*
+          The tunnel itself is configured on the VPN page - proxy endpoint,
+          kill switch and split tunnelling in one place. A pair of toggles here
+          could only mirror part of that state, so they were removed rather
+          than left pretending.
+        */}
+        <div className="flex items-center justify-between gap-4 py-3">
+          <span className="min-w-0">
+            <span className="block text-[13px]">Tunnel (VPN)</span>
+            <span className="block text-[11px] text-fg-muted">
+              Routing, kill switch and split tunnelling live on the VPN page.
+            </span>
+          </span>
+          <button
+            className="nx-btn nx-btn-ghost h-8 shrink-0 px-3 text-[12px]"
+            onClick={() => void nexus.tabs.navigate({ tabId: "", url: "nexus://vpn" })}
+          >
+            Open VPN
+          </button>
+        </div>
       </Card>
 
       <Card>
         <H2>Browser</H2>
-        <div className="border-b border-border/40 py-3">
-          <span className="block text-[13px]">New tab page</span>
-          <span className="block text-[11px] text-fg-muted">
-            Where a new tab opens. An http(s) address, or a nexus:// page.
-          </span>
-          <div className="mt-2 flex gap-2">
-            <input
-              value={newTabDraft ?? s.newTabUrl}
-              onChange={(e) => {
-                setNewTabDraft(e.target.value);
-                setNewTabError(null);
-              }}
-              placeholder="nexus://newtab"
-              aria-label="New tab page"
-              className="nx-field h-9 min-w-0 flex-1 px-3 text-[12px]"
-            />
-            <button
-              onClick={() => void saveNewTabUrl()}
-              className="nx-btn nx-btn-primary h-9 shrink-0 px-3 text-[12px]"
-            >
-              Save
-            </button>
-            <button
-              onClick={() => {
-                setNewTabDraft(null);
-                setNewTabError(null);
-                void set({ newTabUrl: "nexus://newtab" });
-              }}
-              className="nx-btn nx-btn-ghost h-9 shrink-0 px-3 text-[12px]"
-            >
-              Reset
-            </button>
-          </div>
-          {newTabError && (
-            <p className="mt-1.5 text-[11px] text-danger">{newTabError}</p>
-          )}
-        </div>
+        <UrlSetting
+          label="New tab page"
+          hint="Where a new tab opens. An http(s) address, or a nexus:// page."
+          value={s.newTabUrl}
+          placeholder="nexus://newtab"
+          onSave={(next) => set({ newTabUrl: next })}
+          onReset={() => void set({ newTabUrl: "nexus://newtab" })}
+        />
+        <UrlSetting
+          label="Homepage"
+          hint="Opened at startup when there is nothing to restore, and when a window is reopened after the last one closed."
+          value={s.homepage}
+          placeholder="nexus://newtab"
+          onSave={(next) => set({ homepage: next })}
+          onReset={() => void set({ homepage: "nexus://newtab" })}
+        />
         <SearchEnginePicker value={s.searchEngine} onPick={(id) => void set({ searchEngine: id })} />
         <label className="flex items-center justify-between gap-4 border-b border-border/40 py-3">
           <span className="text-[13px]">

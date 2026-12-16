@@ -2,7 +2,9 @@ import { describe, it, expect } from "vitest";
 import {
   normalizeNewTabUrl,
   newTabUrlOrDefault,
+  homepageUrlOrDefault,
   DEFAULT_NEW_TAB_URL,
+  DEFAULT_HOMEPAGE,
 } from "../../packages/shared/src/utils/url";
 
 describe("normalizeNewTabUrl", () => {
@@ -62,5 +64,22 @@ describe("newTabUrlOrDefault", () => {
 
   it("returns a valid choice unchanged", () => {
     expect(newTabUrlOrDefault("nexus://settings")).toBe("nexus://settings");
+  });
+});
+
+describe("homepageUrlOrDefault", () => {
+  it("accepts exactly what a new tab accepts", () => {
+    expect(homepageUrlOrDefault("nexus://history")).toBe("nexus://history");
+    expect(homepageUrlOrDefault("https://example.com")).toBe("https://example.com/");
+  });
+
+  it("refuses code and file schemes", () => {
+    for (const bad of ["javascript:alert(1)", "file:///etc/passwd", "data:text/html,x"]) {
+      expect(homepageUrlOrDefault(bad)).toBe(DEFAULT_HOMEPAGE);
+    }
+  });
+
+  it("falls back to the shipped homepage for an unknown internal page", () => {
+    expect(homepageUrlOrDefault("nexus://no-such-page")).toBe(DEFAULT_HOMEPAGE);
   });
 });

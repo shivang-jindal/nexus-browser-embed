@@ -1267,7 +1267,15 @@ export const IpcChannelSchema = {
   },
   "vault:delete": { input: AddonIdInputSchema, result: z.void() },
   /** Decrypts exactly one credential. Never returns a list of secrets. */
-  "vault:reveal": { input: AddonIdInputSchema, result: z.object({ password: z.string() }) },
+  "vault:reveal": {
+    input: AddonIdInputSchema,
+    /*
+     * `password: null` means the reveal was declined at the confirmation
+     * prompt - not an error, and not an empty password (the vault refuses to
+     * store those). The renderer keeps the mask when it sees null.
+     */
+    result: z.object({ password: z.string().nullable() }),
+  },
   /*
    * Is there a saved credential for this site, and what is its username?
    *

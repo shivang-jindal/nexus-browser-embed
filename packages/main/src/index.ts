@@ -1,10 +1,11 @@
-import { app, BrowserWindow } from "electron";
+import { app, BrowserWindow, powerMonitor } from "electron";
 import fs from "node:fs";
 import path from "node:path";
 import { registerNexusProtocol, installNexusHandler } from "./protocol";
 import { createNexusWindow, allControllers, snapshotSession, markAppQuitting } from "./browser/window-manager";
 import { registerAllHandlers } from "./handlers";
-import { initAuth } from "./handlers/auth";
+import { initAuth, hasLocalPassphrase, isUnlocked, lockNow } from "./handlers/auth";
+import { getLockSetting } from "./services/auth";
 import { getDb, closeDb, stmt, toTs } from "./db";
 import { bootstrap, getSettings } from "./bootstrap";
 import {
@@ -13,7 +14,9 @@ import {
 } from "./services/adblock";
 import { randomId } from "@nexus/shared/utils/id";
 import { upsertDownload, trackDownload, downloadById } from "./handlers/data";
-import { newTabTarget } from "./services/new-tab";
+import { homepageTarget } from "./services/startup";
+import { shouldAutoLock, AUTO_LOCK_POLL_MS } from "./services/auto-lock";
+import { clearSessionData } from "./services/clear-on-exit";
 import { loadSession, saveSession } from "./services/session";
 import {
   mapDownloadItemState,
@@ -162,6 +165,44 @@ function registerDownloads(profileId: string): void {
  * and persists their answer. Nothing registers a handler from this file.
  */
 
+/* ------------------------------ auto-lock ------------------------------ */
+
+/**
+ * Re-lock an idle session.
+ *
+ * `vaultAutoLockSeconds` was stored and never read. The gate it should close
+ * already exists (`handlers/auth.ts`), so the missing piece is only a clock:
+ * every ten seconds, ask the OS how long it has been since the last input and
+ * lock when that exceeds the setting.
+ *
+ * Idle time comes from the OS rather than from IPC traffic so that "idle"
+ * means the person is away from the machine - not merely that the browser is
+ * in the background while they type in another app.
+ */
+function startAutoLockWatch(): void {
+  const timer = setInterval(() => {
+    try {
+      const idleSeconds = powerMonitor.getSystemIdleTime();
+      const { vaultAutoLockSeconds } = getSettings();
+      if (
+        shouldAutoLock({
+          autoLockSeconds: vaultAutoLockSeconds,
+          idleSeconds,
+          unlocked: isUnlocked(),
+          lockConfigured: getLockSetting(),
+          hasPassphrase: hasLocalPassphrase(),
+        })
+      ) {
+        lockNow();
+      }
+    } catch (err) {
+      console.warn("[auto-lock] check failed:", err);
+    }
+  }, AUTO_LOCK_POLL_MS);
+  // A timer must never be the reason the app cannot quit.
+  timer.unref?.();
+}
+
 /* ------------------------------- boot -------------------------------- */
 
 void app.whenReady().then(() => {
@@ -207,6 +248,8 @@ void app.whenReady().then(() => {
     console.warn("[power] could not start the idle sweep:", err);
   }
 
+  startAutoLockWatch();
+
   /*
    * Restore the whole window arrangement, not just one window's tabs.
    *
@@ -221,7 +264,7 @@ void app.whenReady().then(() => {
       createNexusWindow({
         workspaceId: w.workspaceId,
         profileId,
-        urls: w.urls.length ? w.urls : [newTabTarget()],
+        urls: w.urls.length ? w.urls : [homepageTarget()],
         ...(w.bounds ? { bounds: w.bounds } : {}),
       });
     }
@@ -238,7 +281,7 @@ void app.whenReady().then(() => {
       createNexusWindow({
         workspaceId,
         profileId,
-        urls: [newTabTarget()],
+        urls: [homepageTarget()],
       });
     }
   });
@@ -248,7 +291,18 @@ app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
 });
 
-app.on("before-quit", () => {
+/*
+ * Set once the exit cleanup has been handed off.
+ *
+ * `before-quit` can fire more than once (the cleanup itself calls app.quit()),
+ * so the second pass must be allowed through untouched or the app would never
+ * actually exit.
+ */
+let exitCleanupStarted = false;
+
+app.on("before-quit", (event) => {
+  if (exitCleanupStarted) return;
+
   /*
    * Save the window arrangement on the way out.
    *
@@ -263,8 +317,49 @@ app.on("before-quit", () => {
   } catch {
     /* a session that cannot be saved must not block quitting */
   }
+
+  /*
+   * `clearOnExit`: wipe what the browsing session accumulated.
+   *
+   * Electron does not wait for async work in `before-quit`, so the quit is
+   * held back for exactly as long as the clearing takes and re-issued after.
+   * Only cookies, site storage, the HTTP cache and HTTP auth are cleared -
+   * history, downloads, bookmarks, saved tabs and the password vault survive.
+   */
+  if (getSettings().clearOnExit) {
+    event.preventDefault();
+    exitCleanupStarted = true;
+    void runExitCleanup();
+    return;
+  }
+
   closeDb();
 });
+
+async function runExitCleanup(): Promise<void> {
+  try {
+    const { sessionForProfile } =
+      require("./browser/window-controller") as typeof import("./browser/window-controller");
+
+    // Every profile that has a window (or the bootstrap one if none is left).
+    const profileIds = new Set(allControllers().map((c) => c.profileId));
+    if (profileIds.size === 0) profileIds.add(bootstrap().profileId);
+
+    const outcome = await clearSessionData(
+      [...profileIds].map((id) => sessionForProfile(id)),
+    );
+    if (outcome.failed > 0) {
+      console.warn(
+        `[exit] cleared ${outcome.cleared} session(s), ${outcome.failed} failed`,
+      );
+    }
+  } catch (err) {
+    console.warn("[exit] could not clear browsing data:", err);
+  } finally {
+    closeDb();
+    app.quit();
+  }
+}
 
 /** Restore the previous session for a workspace, capped to a sane number. */
 function restoreUrls(workspaceId: string): string[] {
@@ -272,5 +367,6 @@ function restoreUrls(workspaceId: string): string[] {
     "SELECT url FROM tabs WHERE workspace_id = ? ORDER BY position ASC LIMIT 32",
   ).all(workspaceId);
   const urls = rows.map((r) => r.url);
-  return urls.length ? urls : [newTabTarget()];
+  // Nothing to restore: this is a fresh start, so open the homepage.
+  return urls.length ? urls : [homepageTarget()];
 }

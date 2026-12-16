@@ -1,4 +1,4 @@
-import { app, shell } from "electron";
+import { app, shell, dialog, BrowserWindow } from "electron";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { registerIpc } from "../ipc-registry";
@@ -45,6 +45,7 @@ import {
 } from "../services/vault";
 import { getSettings } from "../bootstrap";
 import { onCredentialRevealed } from "../services/privacy-leak";
+import { allowReveal } from "../services/vault-policy";
 
 /* ================================ vault ================================ */
 
@@ -97,10 +98,44 @@ export function registerSecurityHandlers(): void {
     return deletePassword(input.id);
   });
 
-  registerIpc("vault:reveal", (_e, input) => {
+  registerIpc("vault:reveal", async (event, input) => {
     requireUnlocked();
     const s = getSettings();
     if (!s.vaultEnabled) throw new Error("The vault is disabled");
+
+    /*
+     * The confirmation lives HERE, not in the password page.
+     *
+     * The renderer can be told to draw anything; a confirm dialog rendered by
+     * it would be a suggestion, and a compromised renderer would simply skip
+     * it. Asking from the main process - in a native dialog the renderer
+     * cannot dismiss - makes `vaultRequireRevealConfirmation` an actual gate.
+     */
+    const confirmed = await allowReveal({
+      requireConfirmation: s.vaultRequireRevealConfirmation,
+      confirm: () => {
+        const win = BrowserWindow.fromWebContents(event.sender);
+        const options: Electron.MessageBoxSyncOptions = {
+          type: "warning",
+          title: "Reveal password",
+          message: "Reveal this saved password?",
+          detail:
+            "The password will be decrypted and shown in the browser until you hide it.",
+          buttons: ["Cancel", "Reveal"],
+          // Cancel is the default: pressing Enter on a security prompt should
+          // not be what decrypts the secret.
+          defaultId: 0,
+          cancelId: 0,
+          noLink: true,
+        };
+        const choice = win
+          ? dialog.showMessageBoxSync(win, options)
+          : dialog.showMessageBoxSync(options);
+        return choice === 1;
+      },
+    });
+    if (!confirmed) return { password: null };
+
     const pw = revealPassword(input.id);
     const row = listPasswords().find((r) => r.id === input.id);
     onCredentialRevealed(row?.origin ?? input.id);
