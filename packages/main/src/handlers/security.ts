@@ -46,6 +46,7 @@ import {
 import { getSettings } from "../bootstrap";
 import { onCredentialRevealed } from "../services/privacy-leak";
 import { allowReveal } from "../services/vault-policy";
+import { readVaultExportFile } from "../services/vault-backup";
 
 /* ================================ vault ================================ */
 
@@ -158,6 +159,7 @@ export function registerSecurityHandlers(): void {
   });
 
   registerIpc("vault:rotateKey", () => {
+    requireUnlocked();
     // Rotation changes the key every record is sealed under, so it is worth a
     // confirmation - a user who clicks it by accident still keeps their data,
     // but they should mean it.
@@ -166,6 +168,12 @@ export function registerSecurityHandlers(): void {
   });
 
   registerIpc("vault:export", async (_e, input) => {
+    /*
+     * Exporting hands over every record in the vault (encrypted under a
+     * passphrase of the caller's choosing). That is a read of the whole vault,
+     * so it goes through the same gate as one.
+     */
+    requireUnlocked();
     const blob = exportEncryptedVault(input.passphrase);
     const dir = path.join(app.getPath("downloads"), "Nexus Vault");
     await fs.mkdir(dir, { recursive: true });
@@ -176,13 +184,21 @@ export function registerSecurityHandlers(): void {
     return { file };
   });
 
-  registerIpc("vault:import", (_e, input) => {
-    const parsed = JSON.parse(input.file) as { passphrase?: string };
-    void parsed;
-    return importEncryptedVault(input.file, input.passphrase);
+  registerIpc("vault:import", async (_e, input) => {
+    requireUnlocked();
+    /*
+     * `file` is a path, not the file's contents. Read it first and let the
+     * reader reject a file that is not a Nexus export - so a bad path fails
+     * with a sentence about the file rather than a JSON parse error.
+     */
+    const contents = await readVaultExportFile(input.file);
+    return importEncryptedVault(contents, input.passphrase);
   });
 
   registerIpc("vault:destroy", () => {
+    // Irreversible, and it wipes every secret: the same gate as any other
+    // vault write, not a free pass because it "only" deletes.
+    requireUnlocked();
     destroyVault();
   });
 }
