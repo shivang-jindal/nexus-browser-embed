@@ -272,9 +272,10 @@ export function DataPage() {
         <button
           className="nx-btn nx-btn-ghost mt-3 px-3 py-2 text-[12px]"
           onClick={async () => {
+            // `revealStorage` already opens the folder in the OS file manager;
+            // opening the returned path again showed two windows.
             const { path } = await nexus.security.revealStorage();
             setStorage(path);
-            await nexus.shell.openPath({ path }).catch(() => {});
           }}
         >
           Show profile folder

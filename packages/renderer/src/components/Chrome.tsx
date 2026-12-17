@@ -1193,47 +1193,56 @@ const offUpdate = nexus.events.on("tabs:onUpdated", (tab) => {
       <AutofillBar />
       {/* Last, so it sits above every panel. */}
       {locked && <SignInGate onUnlocked={() => setLocked(false)} />}
-      {flashText && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="nx-glass pointer-events-none absolute bottom-4 left-1/2 z-[900] -translate-x-1/2 rounded-md px-3 py-1.5 text-[12px] text-accent"
-        >
-          {flashText}
-        </div>
-      )}
-      {privacyLeaks.map((leak) => {
-        const kindLabel = {
-          "credential-revealed": "Credential revealed",
-          "credential-filled": "Credential filled",
-          "sensitive-url": "Sensitive URL stored",
-          "insecure-connection": "Insecure connection",
-        }[leak.kind] ?? leak.kind;
-        return (
-          <div
-            key={leak.id}
-            role="alert"
-            aria-live="polite"
-            className="nx-glass pointer-events-auto absolute bottom-4 left-1/2 z-[950] -translate-x-1/2 rounded-md border border-border/60 px-3 py-2 flex items-start gap-2 min-w-[260px] text-[12px] leading-snug"
-          >
-            <span className="shrink-0 mt-0.5">{leakIcon(leak.kind)}</span>
-            <div className="min-w-0 flex-1">
-              <div className="flex items-baseline gap-1">
-                <span className="text-accent font-semibold truncate">{kindLabel}</span>
-                <span className="text-fg-muted text-[10px] truncate">{leak.origin}</span>
-              </div>
-              <p className="mt-0.5 text-fg-muted truncate">{leak.detail}</p>
-            </div>
-            <button
-              onClick={() => void dismissLeak(leak.id)}
-              className="shrink-0 ml-2 p-0.5 opacity-60 hover:opacity-100 text-fg-muted"
-              aria-label="Dismiss"
+      {/*
+        Bottom-centre notices.
+
+        One column, so several privacy leaks (or a leak and a flash) stack
+        instead of drawing on top of each other at the same absolute position.
+        The container ignores the pointer; each dismissable toast opts back in.
+      */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-4 z-[950] flex flex-col items-center gap-2">
+        {privacyLeaks.map((leak) => {
+          const kindLabel = {
+            "credential-revealed": "Credential revealed",
+            "credential-filled": "Credential filled",
+            "sensitive-url": "Sensitive URL stored",
+            "insecure-connection": "Insecure connection",
+          }[leak.kind] ?? leak.kind;
+          return (
+            <div
+              key={leak.id}
+              role="alert"
+              aria-live="polite"
+              className="nx-glass pointer-events-auto flex min-w-[260px] items-start gap-2 rounded-md border border-border/60 px-3 py-2 text-[12px] leading-snug"
             >
-              ×
-            </button>
+              <span className="mt-0.5 shrink-0">{leakIcon(leak.kind)}</span>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-baseline gap-1">
+                  <span className="truncate font-semibold text-accent">{kindLabel}</span>
+                  <span className="truncate text-[10px] text-fg-muted">{leak.origin}</span>
+                </div>
+                <p className="mt-0.5 truncate text-fg-muted">{leak.detail}</p>
+              </div>
+              <button
+                onClick={() => void dismissLeak(leak.id)}
+                className="ml-2 shrink-0 p-0.5 text-fg-muted opacity-60 hover:opacity-100"
+                aria-label="Dismiss"
+              >
+                ×
+              </button>
+            </div>
+          );
+        })}
+        {flashText && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="nx-glass pointer-events-none rounded-md px-3 py-1.5 text-[12px] text-accent"
+          >
+            {flashText}
           </div>
-        );
-      })}
+        )}
+      </div>
 
       {/*
         The way out of zen mode.
@@ -1362,8 +1371,17 @@ const offUpdate = nexus.events.on("tabs:onUpdated", (tab) => {
                 className="nx-btn nx-btn-ghost nx-icon-btn nx-close-btn h-7 w-7"
                 aria-label="Close window"
                 onClick={async () => {
+                  /*
+                   * Close THIS window.
+                   *
+                   * The list holds every window in the session, and taking
+                   * list[0] closed whichever was created first - so with two
+                   * windows open, the close button of the second one closed
+                   * the first. Clicking the button focuses this window, so the
+                   * focused entry is the one it belongs to.
+                   */
                   const list = await nexus.windows.list();
-                  const mine = list[0];
+                  const mine = list.find((w) => w.focused) ?? list[0];
                   if (mine) await nexus.windows.close({ windowId: mine.windowId });
                 }}
               >
