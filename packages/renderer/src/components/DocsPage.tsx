@@ -40,7 +40,10 @@ export function DocsPage({ docId }: Props) {
       setNotFound(false);
       setDoc(d);
       setTitle(d.title);
-      setBody(typeof d.content?.body === "string" ? d.content.body : "");
+      // `content` is a free-form JSON column, so the shape is checked rather
+      // than asserted - an old or hand-edited document must not crash the page.
+      const content = d.content as { body?: unknown } | null | undefined;
+      setBody(typeof content?.body === "string" ? content.body : "");
       setDirty(false);
       setSaveError("");
     } catch {

@@ -426,9 +426,14 @@ export function hardenWebContents(): void {
         try {
           const url = contents.getURL();
           if (url.startsWith("http://") || url.startsWith("https://")) {
-            contents.executeJavaScriptInIsolatedWorld(9911, [
-              { code: fingerprintingScript(url) },
-            ]);
+            // Fire-and-forget by design: a page that cannot be reached by the
+            // isolated world must not break its load. The rejection is caught
+            // rather than left floating.
+            void contents
+              .executeJavaScriptInIsolatedWorld(9911, [
+                { code: fingerprintingScript(url) },
+              ])
+              .catch(() => {});
           }
         } catch {
           /* best effort */

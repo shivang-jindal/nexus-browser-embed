@@ -64,11 +64,14 @@ export function installTorProxy(sess: Session): void {
   const proxyRules = `socks5=${s.torProxy}`;
 
   try {
-    sess.setProxy({
-      proxyRules,
-      proxyBypassRules:
-        "localhost,127.0.0.1,[::1],*.local,<local>",
-    });
+    void sess
+      .setProxy({
+        proxyRules,
+        proxyBypassRules: "localhost,127.0.0.1,[::1],*.local,<local>",
+      })
+      .catch((err: unknown) => {
+        console.warn("[tor] could not set the proxy:", err);
+      });
   } catch {
     /* setProxy may not exist on older Electron; Tor routing simply cannot
        be enforced, which is a configuration problem, not a crash. */

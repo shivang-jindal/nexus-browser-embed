@@ -170,7 +170,7 @@ export function TemplatesPage() {
   const [creating, setCreating] = useState<string | null>(null);
   const [error, setError] = useState("");
 
-  const useTemplate = async (t: Template) => {
+  const createFromTemplate = async (t: Template) => {
     setCreating(t.id);
     setError("");
     try {
@@ -207,7 +207,7 @@ export function TemplatesPage() {
               {TEMPLATES.filter((t) => t.type === type).map((t) => (
                 <button
                   key={t.id}
-                  onClick={() => void useTemplate(t)}
+                  onClick={() => void createFromTemplate(t)}
                   disabled={creating === t.id}
                   className="nx-frame nx-wire-corners nx-panel p-4 text-left transition-colors hover:border-accent/60 disabled:opacity-50"
                 >
