@@ -1,5 +1,6 @@
 import { ipcMain, BrowserWindow } from "electron";
 import type { ZodTypeAny } from "zod";
+import { isTrustedIpcSender } from "./services/ipc-trust";
 import {
   IpcChannelSchema,
   IpcEventSchema,
@@ -40,6 +41,17 @@ export function registerIpc<Ch extends IpcChannelName>(
   const resultSchema = schema.result as ZodTypeAny;
 
   ipcMain.handle(channel, async (event, raw) => {
+    /*
+     * Validate the sender before the payload.
+     *
+     * The preload decides what a page is given; this decides what the main
+     * process accepts. A subframe of an internal page, or any document that
+     * is not one of ours, gets nothing - no matter how well-formed its input.
+     */
+    if (!isTrustedSender(event)) {
+      throw new Error(`[IPC] Refused ${channel}: untrusted sender`);
+    }
+
     const parsed = inputSchema.safeParse(raw);
     if (!parsed.success) {
       throw new TypeError(
@@ -126,6 +138,31 @@ export function emit<Ev extends IpcEventName>(
   for (const w of BrowserWindow.getAllWindows()) {
     if (!w.isDestroyed()) deliver(w, event, parsed.data);
   }
+}
+
+/**
+ * Is this invoke event from a document we trust?
+ *
+ * The chrome is matched by WebContents id against the registered targets -
+ * never by URL - because in development it is served over http. Internal pages
+ * are matched by their `nexus://` URL, which only our own protocol handler can
+ * produce.
+ */
+function isTrustedSender(event: Electron.IpcMainInvokeEvent): boolean {
+  let isChromeTarget = false;
+  for (const wc of chromeTargets.values()) {
+    if (!wc.isDestroyed() && wc.id === event.sender.id) {
+      isChromeTarget = true;
+      break;
+    }
+  }
+
+  const frame = event.senderFrame;
+  return isTrustedIpcSender({
+    url: frame?.url ?? "",
+    isMainFrame: !!frame && frame === event.sender.mainFrame,
+    isChromeTarget,
+  });
 }
 
 export function installedOnce(): void {
