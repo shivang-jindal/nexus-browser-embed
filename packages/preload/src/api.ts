@@ -12,10 +12,6 @@ import {
 
 type Listener = (payload: unknown) => void;
 
-const buckets: Partial<
-  Record<IpcEventName, Map<Listener, (e: unknown, p: unknown) => void>>
-> = {};
-
 /**
  * Invoke a main-process channel.
  *
@@ -44,6 +40,14 @@ async function invoke<Ch extends IpcChannelName>(
   return out.data as IpcResult<Ch>;
 }
 
+/**
+ * Subscribe to a main -> renderer event.
+ *
+ * The returned unsubscribe owns exactly the `wrapped` listener this call
+ * registered. It used to look the listener up in a shared map keyed by the
+ * caller's handler, so subscribing the same handler twice overwrote the first
+ * entry and left its ipcRenderer listener behind forever.
+ */
 function on<Ev extends IpcEventName>(
   event: Ev,
   handler: (payload: IpcEventPayload<Ev>) => void,
@@ -58,17 +62,10 @@ function on<Ev extends IpcEventName>(
     if (parsed.success) cast(parsed.data);
   };
 
-  const bucket = (buckets[event] ??= new Map<
-    Listener,
-    (e: unknown, p: unknown) => void
-  >());
-  bucket.set(cast, wrapped);
   ipcRenderer.on(event, wrapped);
 
   return () => {
-    const entry: ((e: unknown, p: unknown) => void) | undefined = bucket.get(cast);
-    if (entry) ipcRenderer.removeListener(event, entry);
-    bucket.delete(cast);
+    ipcRenderer.removeListener(event, wrapped);
   };
 }
 
