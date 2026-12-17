@@ -9,6 +9,7 @@ import { INTERNAL_PAGE_TITLES } from "@nexus/shared/types/internal-pages";
 import { getSettings } from "../bootstrap";
 import { newTabTarget } from "../services/new-tab";
 import { reorderTabs } from "../services/tab-order";
+import { tabsToPark } from "../services/renderer-budget";
 
 export const INTERNAL_SCHEME = "nexus";
 export const NEW_TAB_URL = "nexus://newtab";
@@ -442,36 +443,30 @@ export class NexusWindow {
    * nothing at all.
    */
   private enforceRendererBudget(): void {
-    const live = [...this.tabs.values()]
-      .filter((t) => t.view)
-      .sort((a, b) => b.tab.lastAccessedAt.getTime() - a.tab.lastAccessedAt.getTime());
+    /*
+     * Which renderers to drop is decided by a pure, tested policy: the active
+     * tab, the split-view secondary and pinned tabs are never parked, and the
+     * rest keep the most recently used `ramCap` warm. The old loop here only
+     * honoured the secondary while budget remained, so a busy window parked
+     * it and the split pane went blank.
+     */
+    const park = tabsToPark({
+      live: [...this.tabs.values()]
+        .filter((t) => t.view)
+        .map((t) => ({
+          id: t.tab.id,
+          lastAccessedAt: t.tab.lastAccessedAt.getTime(),
+        })),
+      activeId: this.activeTabId,
+      secondaryId: this.split.secondaryTabId,
+      pinned: this.sleepPinned,
+      cap: this.rendererCap,
+      ecoMode: this.ecoMode,
+    });
 
-    const keep = new Set<string>([this.activeTabId ?? ""]);
-    // The split-view secondary must always stay warm or it would blank.
-    if (this.split.secondaryTabId) keep.add(this.split.secondaryTabId);
-
-    const cap = this.ecoMode
-      ? Math.max(1, this.rendererCap - 2)
-      : this.rendererCap;
-
-    let budget = cap;
-    for (const rt of live) {
-      if (rt.tab.id === this.activeTabId) continue;
-      if (budget > 0 && keep.has(rt.tab.id)) {
-        budget -= 1;
-        continue;
-      }
-      if (budget > 0) {
-        budget -= 1;
-        continue;
-      }
-      // A tab pinned against sleeping keeps its renderer, whatever the budget
-      // says. That is the whole point of pinning it.
-      if (this.sleepPinned.has(rt.tab.id)) {
-        budget += 1;
-        continue;
-      }
-      this.parkView(rt);
+    for (const id of park) {
+      const rt = this.tabs.get(id);
+      if (rt) this.parkView(rt);
     }
   }
 
