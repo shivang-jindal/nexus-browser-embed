@@ -17,6 +17,7 @@ import {
   type SignInResult,
 } from "../services/auth";
 import { registerIpc } from "../ipc-registry";
+import { lockDisableRequiresProof } from "../services/lock-policy";
 
 /**
  * The sign-in gate.
@@ -152,10 +153,28 @@ export function registerAuthHandlers(): void {
 
   registerIpc("auth:setLock", (_e, input) => {
     if (!input.enabled) {
-      // Turning the lock off is itself a privileged action: require the
-      // passphrase first, so nobody can disable it from an unlocked-but-open
-      // session without proving they are the owner.
-      if (getLockSetting() && input.email && input.password) {
+      /*
+       * Turning the lock off is itself a privileged action: require the
+       * passphrase first, so nobody can disable it from an unlocked-but-open
+       * session without proving they are the owner.
+       *
+       * The proof is required whenever a lock is on and a passphrase exists -
+       * not merely when the caller happened to send credentials. Checking only
+       * "if both fields were filled in" meant an empty passphrase field
+       * skipped the check and switched the lock off.
+       */
+      if (
+        lockDisableRequiresProof({
+          lockEnabled: getLockSetting(),
+          hasPassphrase: hasLocalPassphrase(),
+        })
+      ) {
+        if (!input.email || !input.password) {
+          return {
+            ok: false as const,
+            reason: "Enter your passphrase to turn the lock off.",
+          };
+        }
         const check = signInLocal(input.email, input.password);
         if (!check.ok) return { ok: false as const, reason: check.reason };
       }
