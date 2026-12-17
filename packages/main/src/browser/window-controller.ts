@@ -8,6 +8,7 @@ import type { Tab, TabState } from "@nexus/shared/types/browser";
 import { INTERNAL_PAGE_TITLES } from "@nexus/shared/types/internal-pages";
 import { getSettings } from "../bootstrap";
 import { newTabTarget } from "../services/new-tab";
+import { reorderTabs } from "../services/tab-order";
 
 export const INTERNAL_SCHEME = "nexus";
 export const NEW_TAB_URL = "nexus://newtab";
@@ -595,6 +596,7 @@ export class NexusWindow {
 
     this.destroyView(rt.view);
     this.tabs.delete(tabId);
+    this.sleepPinned.delete(tabId);
     this.detachFromGroups(tabId);
 
     // A split pane whose tab just went away must not leave a hole.
@@ -643,15 +645,19 @@ export class NexusWindow {
   }
 
   reorder(from: number, to: number): Tab[] {
-    const pinned = this.order
-      .map((id) => this.tabs.get(id))
-      .filter((t): t is TabRuntime => !!t && t.tab.isPinned)
-      .map((t) => t.tab.id);
-    const rest = this.order.filter((id) => !pinned.includes(id));
-
-    const [moved] = rest.splice(from, 0);
-    if (moved !== undefined) rest.splice(to, 0, moved);
-    this.order = [...pinned, ...rest];
+    /*
+     * The strip sends positions in the full list (pinned tabs included) and
+     * expects the drop to be where the tab lands. The index arithmetic -
+     * removing first, then inserting, and keeping pinned tabs in front - is
+     * the part that was wrong (a removal of zero elements made every drag a
+     * no-op), so it lives in one tested helper rather than here.
+     */
+    this.order = reorderTabs(
+      this.order,
+      from,
+      to,
+      (id) => this.tabs.get(id)?.tab.isPinned ?? false,
+    );
     this.applyLayout();
     return this.listTabs();
   }
