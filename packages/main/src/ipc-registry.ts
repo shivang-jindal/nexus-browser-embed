@@ -1,4 +1,4 @@
-import { ipcMain, BrowserWindow } from "electron";
+import { ipcMain, BrowserWindow, webContents } from "electron";
 import type { ZodTypeAny } from "zod";
 import { isTrustedIpcSender } from "./services/ipc-trust";
 import {
@@ -110,6 +110,27 @@ function deliver(win: BrowserWindow, event: string, data: unknown): boolean {
   return true;
 }
 
+/**
+ * Deliver to the internal pages living in tab views.
+ *
+ * The chrome is not the only subscriber: the downloads and settings pages run
+ * inside a tab's WebContentsView and listen from there. Sending only to the
+ * chrome meant their listeners existed and never fired. Only `nexus://`
+ * documents are addressed - a remote page must never be handed browser data
+ * just because it happens to share a window.
+ */
+function deliverToInternalPages(event: string, data: unknown): void {
+  for (const wc of webContents.getAllWebContents()) {
+    try {
+      if (wc.isDestroyed()) continue;
+      if (!wc.getURL().startsWith("nexus://")) continue;
+      wc.send(event, data);
+    } catch {
+      /* a page going away mid-broadcast must not break the emit */
+    }
+  }
+}
+
 /** Push an event to a specific window (or all of them). */
 export function emit<Ev extends IpcEventName>(
   event: Ev,
@@ -133,11 +154,13 @@ export function emit<Ev extends IpcEventName>(
 
   if (win && !win.isDestroyed()) {
     deliver(win, event, parsed.data);
-    return;
+  } else {
+    for (const w of BrowserWindow.getAllWindows()) {
+      if (!w.isDestroyed()) deliver(w, event, parsed.data);
+    }
   }
-  for (const w of BrowserWindow.getAllWindows()) {
-    if (!w.isDestroyed()) deliver(w, event, parsed.data);
-  }
+
+  deliverToInternalPages(event, parsed.data);
 }
 
 /**
