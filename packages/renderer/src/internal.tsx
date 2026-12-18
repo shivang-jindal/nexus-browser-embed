@@ -2154,17 +2154,32 @@ function SecurityPage() {
 /* ------------------------------ addons ------------------------------ */
 
 function AddonsPage() {
-  const [addons, setAddons] = useState<Addon[]>([]);
-  const load = (): void => {
-    void nexus.addons.list().then(setAddons).catch(() => {});
-  };
-  useEffect(load, []);
+  const [addons, setAddons] = useState<Addon[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const load = useCallback((): void => {
+    setError(null);
+    void nexus.addons
+      .list()
+      .then(setAddons)
+      .catch((err: unknown) => {
+        setAddons([]);
+        setError(err instanceof Error ? err.message : String(err));
+      });
+  }, []);
+  useEffect(load, [load]);
 
   return (
     <Page title="Addons" subtitle="Small extensions that add capability to Nexus.">
       <Card>
-        {addons.length === 0 && <p className="text-sm text-fg-muted">No addons installed.</p>}
-        {addons.map((a) => (
+        {error && <ErrorNotice message={error} onRetry={load} />}
+        {addons === null && <LoadingRows label="Reading installed addons…" />}
+        {addons !== null && addons.length === 0 && !error && (
+          <EmptyState
+            title="No addons installed"
+            body="Use the loader below to add an extension from disk."
+          />
+        )}
+        {addons?.map((a) => (
           <div
             key={a.id}
             className="flex items-center gap-3 border-b border-border/40 py-3 last:border-0"
@@ -2863,6 +2878,14 @@ function SettingsPage() {
   });
   const [themes, setThemes] = useState<Theme[]>([]);
   /**
+   * The warm-renderer slider is a draft while it is being dragged.
+   *
+   * Persisting on every change meant one IPC write and one settings round
+   * trip per pixel of the drag. The value is committed on release (or blur),
+   * so the number still updates live but the disk sees one write.
+   */
+  const [ramDraft, setRamDraft] = useState<number | null>(null);
+  /**
    * The per-site display preferences.
    *
    * A zoom you cannot undo is a zoom you are stuck with, so the settings
@@ -3014,13 +3037,28 @@ function SettingsPage() {
               min={1}
               max={20}
               step={1}
-              value={s.ramCap}
-              onChange={(e) => void set({ ramCap: Number(e.target.value) })}
+              value={ramDraft ?? s.ramCap}
+              onChange={(e) => setRamDraft(Number(e.target.value))}
+              onPointerUp={() => {
+                if (ramDraft === null) return;
+                void set({ ramCap: ramDraft });
+                setRamDraft(null);
+              }}
+              onKeyUp={() => {
+                if (ramDraft === null) return;
+                void set({ ramCap: ramDraft });
+                setRamDraft(null);
+              }}
+              onBlur={() => {
+                if (ramDraft === null) return;
+                void set({ ramCap: ramDraft });
+                setRamDraft(null);
+              }}
               aria-label="Warm renderer cap"
               className="w-32 accent-[rgb(var(--nx-accent))]"
             />
             <span className="w-6 text-right text-[13px] font-semibold tabular-nums text-accent">
-              {s.ramCap}
+              {ramDraft ?? s.ramCap}
             </span>
           </span>
         </label>
