@@ -11,7 +11,7 @@ import { FormsPage } from "./components/FormsPage";
 import { SearchEnginePicker } from "./components/SearchEnginePicker";
 import { ProfilesPage } from "./components/ProfilesPage";
 import { QuickActions } from "./components/LauncherPanel";
-import { IconClose, IconPlus, IconSearch } from "./components/icons";
+import { IconClose, IconChevronDown, IconChevronUp, IconPlus, IconSearch } from "./components/icons";
 import { WelcomePage } from "./components/WelcomePage";
 import { VpnPage } from "./components/VpnPage";
 import { UrlsPage } from "./components/UrlsPage";
@@ -20,6 +20,7 @@ import { TasksPage } from "./components/TasksPage";
 import { VersionPage, GpuPage, NetPage } from "./components/DevPages";
 import { initTheme, applyTheme } from "./lib/theme";
 import { useSettingsSnapshot, patchSettings } from "./lib/settings";
+import { count, downloadPercent, downloadStateLabel, downloadSummary } from "./lib/format";
 import type {
   Bookmark,
   Download,
@@ -118,6 +119,58 @@ const H2 = ({ children }: { children: React.ReactNode }) => (
   <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-accent">
     {children}
   </h2>
+);
+
+/*
+ * The three states every list page has, as one set of components.
+ *
+ * They used to be ad-hoc paragraphs: "No history yet." was shown while the
+ * first IPC read was still in flight, so a slow machine flashed an empty
+ * state before the rows arrived, and a failed read looked exactly like an
+ * empty one. Each list now distinguishes loading, empty and failed, and the
+ * wording says what to do next.
+ */
+const EmptyState = ({
+  title,
+  body,
+  action,
+}: {
+  title: string;
+  body?: string;
+  action?: React.ReactNode;
+}) => (
+  <div className="nx-empty rounded-lg border border-dashed border-border/60 py-12">
+    <p className="nx-empty-title">{title}</p>
+    {body && <p className="nx-empty-body">{body}</p>}
+    {action && <div className="mt-2">{action}</div>}
+  </div>
+);
+
+const LoadingRows = ({ label = "Loading…" }: { label?: string }) => (
+  <p className="flex items-center gap-2.5 py-6 text-[12px] text-fg-muted" role="status">
+    <span className="nx-spinner nx-spinner-sm" aria-hidden />
+    {label}
+  </p>
+);
+
+const ErrorNotice = ({
+  message,
+  onRetry,
+}: {
+  message: string;
+  onRetry?: () => void;
+}) => (
+  <div
+    role="alert"
+    className="flex items-center justify-between gap-3 rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-[12px]"
+  >
+    <span className="min-w-0 flex-1">{message}</span>
+    {onRetry && (
+      <button className="nx-btn nx-btn-ghost h-7 shrink-0 px-2 text-[11px]" onClick={onRetry}>
+        Try again
+      </button>
+    )}
+  </div>
 );
 
 /* --------------------------- Nexus Grid --------------------------- */
@@ -604,18 +657,67 @@ const Stat = ({ label, value }: { label: string; value: number | string }) => (
 
 function HistoryPage() {
   const [q, setQ] = useState("");
-  const [rows, setRows] = useState<HistoryEntry[]>([]);
+  // null means "still reading"; [] means "read, nothing there".
+  const [rows, setRows] = useState<HistoryEntry[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  const load = (query = ""): void => {
-    void nexus.history.search({ query, limit: 200 }).then(setRows).catch(() => {});
+  const load = useCallback((query = ""): void => {
+    setRows(null);
+    setError(null);
+    void nexus.history
+      .search({ query, limit: 200 })
+      .then(setRows)
+      .catch((err: unknown) => {
+        setRows([]);
+        setError(err instanceof Error ? err.message : String(err));
+      });
+  }, []);
+  useEffect(() => load(), [load]);
+
+  const remove = async (id: string): Promise<void> => {
+    try {
+      await nexus.history.delete({ id });
+      load(q);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
   };
-  useEffect(() => load(), []);
 
+  const clearAll = async (): Promise<void> => {
+    /*
+     * Clearing history used to be one unguarded click on a ghost button.
+     * It is irreversible, so it asks first - the same native confirmation
+     * the rest of the product uses for destructive actions.
+     */
+    const ok = await nexus.dialogs.confirm({
+      title: "Clear browsing history",
+      message: "Every history entry on this profile will be deleted. This cannot be undone.",
+    });
+    if (!ok) return;
+    try {
+      await nexus.history.clear();
+      setQ("");
+      load("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const shown = rows?.length ?? 0;
   return (
-    <Page title="History" subtitle={`${rows.length} entries`}>
+    <Page
+      title="History"
+      subtitle={
+        rows === null
+          ? "Reading your browsing history…"
+          : q
+            ? `${count(shown, "match", "matches")} for “${q}”`
+            : count(shown, "entry", "entries")
+      }
+    >
       <Card>
         <div className="nx-field flex h-10 items-center gap-2 px-3">
-          <span className="text-fg-muted">⌕</span>
+          <IconSearch className="h-4 w-4 shrink-0 text-fg-muted" />
           <input
             value={q}
             onChange={(e) => {
@@ -626,12 +728,49 @@ function HistoryPage() {
             aria-label="Search history"
             className="flex-1 bg-transparent text-[13px] outline-none"
           />
+          {q && (
+            <button
+              className="nx-btn nx-btn-ghost h-6 w-6 shrink-0"
+              aria-label="Clear search"
+              onClick={() => {
+                setQ("");
+                load("");
+              }}
+            >
+              <IconClose className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
       </Card>
 
       <Card>
-        {rows.length === 0 && <p className="text-sm text-fg-muted">No history yet.</p>}
-        {rows.map((r) => (
+        {error && <ErrorNotice message={error} onRetry={() => load(q)} />}
+        {rows === null && <LoadingRows label="Reading history…" />}
+        {rows !== null && rows.length === 0 && !error && (
+          q ? (
+            <EmptyState
+              title={`No matches for “${q}”`}
+              body="Every stored entry was searched. Try a shorter word, or clear the search to see everything."
+              action={
+                <button
+                  className="nx-btn nx-btn-ghost h-8 px-3 text-[12px]"
+                  onClick={() => {
+                    setQ("");
+                    load("");
+                  }}
+                >
+                  Clear search
+                </button>
+              }
+            />
+          ) : (
+            <EmptyState
+              title="No browsing history yet"
+              body="Pages you visit will appear here, newest first."
+            />
+          )
+        )}
+        {rows?.map((r) => (
           <div
             key={r.id}
             className="flex items-center gap-3 border-b border-border/40 py-2 last:border-0"
@@ -646,33 +785,29 @@ function HistoryPage() {
               <span className="block truncate text-[13px]">{r.title || r.url}</span>
               <span className="block truncate text-[11px] text-fg-muted">{r.url}</span>
             </button>
-            <span className="shrink-0 text-[11px] text-fg-muted">
+            <span className="shrink-0 text-[11px] tabular-nums text-fg-muted">
               {new Date(r.visitedAt).toLocaleString()}
             </span>
             <button
               className="nx-btn nx-btn-ghost h-7 w-7 shrink-0"
-              aria-label="Delete entry"
-              onClick={async () => {
-                await nexus.history.delete({ id: r.id });
-                load(q);
-              }}
+              aria-label={`Delete history entry for ${r.title || r.url}`}
+              title="Delete entry"
+              onClick={() => void remove(r.id)}
             >
-              ✕
+              <IconClose className="h-3.5 w-3.5" />
             </button>
           </div>
         ))}
       </Card>
 
-      <button
-        className="nx-btn nx-btn-ghost px-4 py-2 text-[13px]"
-        onClick={async () => {
-          await nexus.history.clear();
-          load("");
-          setQ("");
-        }}
-      >
-        Clear all history
-      </button>
+      {rows !== null && rows.length > 0 && (
+        <button
+          className="nx-btn nx-btn-ghost px-4 py-2 text-[13px]"
+          onClick={() => void clearAll()}
+        >
+          Clear all history
+        </button>
+      )}
     </Page>
   );
 }
@@ -680,13 +815,20 @@ function HistoryPage() {
 /* ----------------------------- bookmarks ----------------------------- */
 
 function BookmarksPage() {
-  const [items, setItems] = useState<Bookmark[]>([]);
-  const load = (): void => {
-    void nexus.bookmarks.list().then(setItems).catch(() => {});
-  };
-  useEffect(load, []);
+  const [items, setItems] = useState<Bookmark[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const load = useCallback((): void => {
+    void nexus.bookmarks
+      .list()
+      .then(setItems)
+      .catch((err: unknown) => {
+        setItems([]);
+        setError(err instanceof Error ? err.message : String(err));
+      });
+  }, []);
+  useEffect(load, [load]);
 
-  const tree = useMemo(() => buildTree(items), [items]);
+  const tree = useMemo(() => (items ? buildTree(items) : []), [items]);
 
   /**
    * Move a bookmark one slot up or down among its siblings.
@@ -696,6 +838,7 @@ function BookmarksPage() {
    * separate index so what the user sees is what gets reordered.
    */
   const move = async (node: Node, dir: -1 | 1): Promise<void> => {
+    if (!items) return;
     const siblings = items
       .filter((b) => b.parentId === node.item.parentId)
       .sort((a, b) => a.orderIndex - b.orderIndex);
@@ -716,6 +859,7 @@ function BookmarksPage() {
 
   /** True when this node has a sibling in the given direction. */
   const canMove = (node: Node, dir: -1 | 1): boolean => {
+    if (!items) return false;
     const siblings = items
       .filter((b) => b.parentId === node.item.parentId)
       .sort((a, b) => a.orderIndex - b.orderIndex);
@@ -724,14 +868,24 @@ function BookmarksPage() {
   };
 
   return (
-    <Page title="Bookmarks">
+    <Page
+      title="Bookmarks"
+      subtitle={items === null ? "Reading your bookmarks…" : count(items.length, "bookmark")}
+    >
       <Card>
         <H2>Add a bookmark</H2>
         <AddBookmarkForm onAdded={load} />
       </Card>
 
       <Card>
-        {tree.length === 0 && <p className="text-sm text-fg-muted">No bookmarks.</p>}
+        {error && <ErrorNotice message={error} onRetry={load} />}
+        {items === null && <LoadingRows label="Reading bookmarks…" />}
+        {items !== null && tree.length === 0 && !error && (
+          <EmptyState
+            title="No bookmarks yet"
+            body="Use the form above, or press Ctrl+D on any page to save it."
+          />
+        )}
         {tree.map((node) => (
           <div
             key={node.item.id}
@@ -751,30 +905,37 @@ function BookmarksPage() {
               {node.item.title}
             </button>
             <button
-              className="nx-btn nx-btn-ghost h-7 w-6"
+              className="nx-btn nx-btn-ghost h-7 w-6 disabled:opacity-40"
               aria-label={`Move ${node.item.title} up`}
+              title="Move up"
               disabled={!canMove(node, -1)}
               onClick={() => void move(node, -1)}
             >
-              ▲
+              <IconChevronUp className="h-3.5 w-3.5" />
             </button>
             <button
-              className="nx-btn nx-btn-ghost h-7 w-6"
+              className="nx-btn nx-btn-ghost h-7 w-6 disabled:opacity-40"
               aria-label={`Move ${node.item.title} down`}
+              title="Move down"
               disabled={!canMove(node, 1)}
               onClick={() => void move(node, 1)}
             >
-              ▼
+              <IconChevronDown className="h-3.5 w-3.5" />
             </button>
             <button
               className="nx-btn nx-btn-ghost h-7 w-7"
-              aria-label="Delete bookmark"
+              aria-label={`Delete ${node.item.title}`}
+              title="Delete bookmark"
               onClick={async () => {
-                await nexus.bookmarks.delete({ id: node.item.id });
-                load();
+                try {
+                  await nexus.bookmarks.delete({ id: node.item.id });
+                  load();
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : String(err));
+                }
               }}
             >
-              ✕
+              <IconClose className="h-3.5 w-3.5" />
             </button>
           </div>
         ))}
@@ -783,14 +944,19 @@ function BookmarksPage() {
       <div className="flex gap-3">
         <button
           className="nx-btn nx-btn-ghost px-4 py-2 text-[13px]"
+          disabled={!items?.length}
           onClick={async () => {
-            const { html } = await nexus.bookmarks.exportHtml();
-            const blob = new Blob([html], { type: "text/html" });
-            const a = document.createElement("a");
-            a.href = URL.createObjectURL(blob);
-            a.download = "nexus-bookmarks.html";
-            a.click();
-            URL.revokeObjectURL(a.href);
+            try {
+              const { html } = await nexus.bookmarks.exportHtml();
+              const blob = new Blob([html], { type: "text/html" });
+              const a = document.createElement("a");
+              a.href = URL.createObjectURL(blob);
+              a.download = "nexus-bookmarks.html";
+              a.click();
+              URL.revokeObjectURL(a.href);
+            } catch (err) {
+              setError(err instanceof Error ? err.message : String(err));
+            }
           }}
         >
           Export
@@ -803,10 +969,16 @@ function BookmarksPage() {
             className="hidden"
             onChange={async (e) => {
               const file = e.target.files?.[0];
+              // Reset first so choosing the same file twice fires a change again.
+              e.target.value = "";
               if (!file) return;
-              const html = await file.text();
-              await nexus.bookmarks.importHtml({ html });
-              load();
+              try {
+                const html = await file.text();
+                await nexus.bookmarks.importHtml({ html });
+                load();
+              } catch (err) {
+                setError(err instanceof Error ? err.message : String(err));
+              }
             }}
           />
         </label>
@@ -854,12 +1026,19 @@ function AddBookmarkForm({ onAdded }: { onAdded: () => void }) {
 /* ----------------------------- downloads ----------------------------- */
 
 function DownloadsPage() {
-  const [rows, setRows] = useState<Download[]>([]);
+  // null means "still reading"; [] means "read, nothing there".
+  const [rows, setRows] = useState<Download[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const load = (): void => {
-    void nexus.downloads.list().then(setRows).catch(() => {});
-  };
+  const load = useCallback((): void => {
+    void nexus.downloads
+      .list()
+      .then(setRows)
+      .catch((err: unknown) => {
+        setRows([]);
+        setError(err instanceof Error ? err.message : String(err));
+      });
+  }, []);
 
   useEffect(() => {
     load();
@@ -873,15 +1052,16 @@ function DownloadsPage() {
     */
     const off = nexus.events.on("downloads:onUpdated", (d) => {
       setRows((prev) => {
-        const at = prev.findIndex((r) => r.id === d.id);
-        if (at === -1) return [d, ...prev];
-        const next = [...prev];
+        const base = prev ?? [];
+        const at = base.findIndex((r) => r.id === d.id);
+        if (at === -1) return [d, ...base];
+        const next = [...base];
         next[at] = d;
         return next;
       });
     });
     return off;
-  }, []);
+  }, [load]);
 
   /**
    * Run one download action.
@@ -900,81 +1080,97 @@ function DownloadsPage() {
     load();
   };
 
+  const completed = rows?.filter((d) => d.state === "completed").length ?? 0;
   return (
-    <Page title="Downloads">
+    <Page
+      title="Downloads"
+      subtitle={
+        rows === null ? "Reading your downloads…" : count(rows.length, "download")
+      }
+    >
       <Card>
-        {error && <p className="mb-3 text-[12px] text-danger">{error}</p>}
-        {rows.length === 0 && <p className="text-sm text-fg-muted">No downloads yet.</p>}
-        {rows.map((d) => (
-          <div
-            key={d.id}
-            className="flex items-center gap-3 border-b border-border/40 py-3 last:border-0"
-          >
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[13px]">{d.filename}</p>
-              <div className="mt-1.5 h-1 overflow-hidden rounded bg-surface-2">
-                <div
-                  className="h-full bg-accent"
-                  style={{
-                    width: `${
-                      d.totalBytes > 0
-                        ? Math.round((d.receivedBytes / d.totalBytes) * 100)
-                        : 0
-                    }%`,
-                  }}
-                />
-              </div>
-              <p className="mt-1 text-[11px] text-fg-muted">
-                {d.state} · {(d.receivedBytes / 1048576).toFixed(1)} MB
-                {d.totalBytes > 0 ? ` / ${(d.totalBytes / 1048576).toFixed(1)} MB` : ""}
-              </p>
-            </div>
-            <button
-              className="nx-btn nx-btn-ghost h-7 px-2 text-[11px] disabled:opacity-40"
-              disabled={!d.path}
-              onClick={() => void nexus.downloads.open({ id: d.id })}
+        {error && <ErrorNotice message={error} onRetry={load} />}
+        {rows === null && <LoadingRows label="Reading downloads…" />}
+        {rows !== null && rows.length === 0 && !error && (
+          <EmptyState
+            title="No downloads yet"
+            body="Files you download will be listed here with their progress."
+          />
+        )}
+        {rows?.map((d) => {
+          const pct = downloadPercent(d);
+          const active =
+            d.state === "downloading" || d.state === "paused" || d.state === "pending";
+          return (
+            <div
+              key={d.id}
+              className="flex items-center gap-3 border-b border-border/40 py-3 last:border-0"
             >
-              Show
-            </button>
-            {d.state === "downloading" && (
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[13px]" title={d.filename}>
+                  {d.filename}
+                </p>
+                <div
+                  className="nx-progress mt-1.5"
+                  role="progressbar"
+                  aria-label={`${d.filename} download progress`}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={pct ?? undefined}
+                  aria-valuetext={downloadSummary(d)}
+                >
+                  <span style={{ width: `${pct ?? 0}%` }} />
+                </div>
+                <p className="mt-1 text-[11px] tabular-nums text-fg-muted">
+                  {downloadStateLabel(d.state)} · {downloadSummary(d)}
+                </p>
+              </div>
               <button
-                className="nx-btn nx-btn-ghost h-7 px-2 text-[11px]"
-                aria-label={`Pause ${d.filename}`}
-                onClick={() => void act(() => nexus.downloads.pause({ id: d.id }))}
+                className="nx-btn nx-btn-ghost h-7 px-2 text-[11px] disabled:opacity-40"
+                disabled={!d.path}
+                title={d.path ?? "The file is not on disk yet"}
+                onClick={() => void nexus.downloads.open({ id: d.id })}
               >
-                Pause
+                Show in folder
               </button>
-            )}
-            {d.state === "paused" && (
-              <button
-                className="nx-btn nx-btn-ghost h-7 px-2 text-[11px]"
-                aria-label={`Resume ${d.filename}`}
-                onClick={() => void act(() => nexus.downloads.resume({ id: d.id }))}
-              >
-                Resume
-              </button>
-            )}
-            {(d.state === "downloading" ||
-              d.state === "pending" ||
-              d.state === "paused") && (
-              <button
-                className="nx-btn nx-btn-ghost h-7 px-2 text-[11px]"
-                style={{ color: "rgb(var(--nx-danger))" }}
-                aria-label={`Cancel ${d.filename}`}
-                onClick={() => void act(() => nexus.downloads.cancel({ id: d.id }))}
-              >
-                Cancel
-              </button>
-            )}
-          </div>
-        ))}
+              {d.state === "downloading" && (
+                <button
+                  className="nx-btn nx-btn-ghost h-7 px-2 text-[11px]"
+                  aria-label={`Pause ${d.filename}`}
+                  onClick={() => void act(() => nexus.downloads.pause({ id: d.id }))}
+                >
+                  Pause
+                </button>
+              )}
+              {d.state === "paused" && (
+                <button
+                  className="nx-btn nx-btn-ghost h-7 px-2 text-[11px]"
+                  aria-label={`Resume ${d.filename}`}
+                  onClick={() => void act(() => nexus.downloads.resume({ id: d.id }))}
+                >
+                  Resume
+                </button>
+              )}
+              {active && (
+                <button
+                  className="nx-btn nx-btn-ghost h-7 px-2 text-[11px]"
+                  style={{ color: "rgb(var(--nx-danger))" }}
+                  aria-label={`Cancel ${d.filename}`}
+                  onClick={() => void act(() => nexus.downloads.cancel({ id: d.id }))}
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
+          );
+        })}
       </Card>
-      {rows.length > 0 && (
+      {completed > 0 && (
         <button
           className="nx-btn nx-btn-ghost px-4 py-2 text-[13px]"
           onClick={() => void act(() => nexus.downloads.clear())}
         >
-          Clear completed
+          Clear completed ({completed})
         </button>
       )}
     </Page>
@@ -1172,36 +1368,71 @@ function PasswordsPage() {
     encryptedSecrets: number;
   } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const load = (): void => {
-    void nexus.vault.list().then(setRows).catch(() => {});
+  const load = useCallback((): void => {
+    setError(null);
+    void nexus.vault
+      .list()
+      .then((rows) => setRows(rows))
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
+      .finally(() => setLoaded(true));
     void nexus.vault.status().then(setVault).catch(() => {});
-  };
-  useEffect(load, []);
+  }, []);
+  useEffect(load, [load]);
 
   const reveal = async (id: string): Promise<void> => {
-    setBusy(true);
+    setBusyId(id);
+    setError(null);
     try {
       const { password } = await nexus.vault.reveal({ id });
       // null means the confirmation prompt was declined - keep the mask.
       if (password === null) return;
       setRevealed((p) => ({ ...p, [id]: password }));
-    } catch {
-      setRevealed((p) => ({ ...p, [id]: "Unavailable" }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
     } finally {
-      setBusy(false);
+      setBusyId(null);
+    }
+  };
+
+  const remove = async (p: { id: string; origin: string; displayName: string | null }): Promise<void> => {
+    const ok = await nexus.dialogs.confirm({
+      title: "Delete saved password",
+      message: `Delete the saved password for ${p.displayName ?? hostOf(p.origin)}? This cannot be undone.`,
+    });
+    if (!ok) return;
+    setBusyId(p.id);
+    setError(null);
+    try {
+      await nexus.vault.delete({ id: p.id });
+      load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusyId(null);
     }
   };
 
   const submit = async (): Promise<void> => {
     if (!draft.origin.trim() || !draft.password) return;
-    await nexus.vault.create({
-      origin: draft.origin.trim(),
-      username: draft.username.trim(),
-      password: draft.password,
-    });
-    setDraft({ origin: "", username: "", password: "" });
-    load();
+    setBusy(true);
+    setError(null);
+    try {
+      await nexus.vault.create({
+        origin: draft.origin.trim(),
+        username: draft.username.trim(),
+        password: draft.password,
+      });
+      setDraft({ origin: "", username: "", password: "" });
+      load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -1260,20 +1491,23 @@ function PasswordsPage() {
           />
           <button
             onClick={() => void submit()}
-            disabled={!vault?.enabled || busy}
+            disabled={!vault?.enabled || busy || !draft.origin.trim() || !draft.password}
             className="nx-btn nx-btn-primary px-4 py-2 text-[13px] disabled:opacity-50"
           >
-            Save
+            {busy ? "Saving…" : "Save"}
           </button>
         </div>
       </Card>
 
       <Card>
         <H2>{`Saved (${rows.length})`}</H2>
-        {rows.length === 0 && (
-          <p className="text-sm text-fg-muted">
-            Nothing stored yet. Add a credential above.
-          </p>
+        {error && <ErrorNotice message={error} onRetry={load} />}
+        {!loaded && <LoadingRows label="Reading the vault…" />}
+        {loaded && rows.length === 0 && !error && (
+          <EmptyState
+            title="No saved credentials"
+            body="Passwords saved for this profile will appear here. Add one above."
+          />
         )}
         {rows.map((p) => (
           <div
@@ -1304,20 +1538,20 @@ function PasswordsPage() {
                     })
                   : void reveal(p.id)
               }
-              aria-label={revealed[p.id] ? "Hide password" : "Reveal password"}
-              className="nx-btn nx-btn-ghost h-7 w-7 shrink-0"
+              disabled={busyId === p.id}
+              className="nx-btn nx-btn-ghost h-7 shrink-0 px-2 text-[11px] disabled:opacity-40"
+              aria-label={revealed[p.id] ? `Hide password for ${p.displayName ?? p.origin}` : `Reveal password for ${p.displayName ?? p.origin}`}
             >
-              {revealed[p.id] ? "◉" : "◎"}
+              {revealed[p.id] ? "Hide" : "Reveal"}
             </button>
             <button
-              onClick={async () => {
-                await nexus.vault.delete({ id: p.id });
-                load();
-              }}
-              aria-label="Delete credential"
-              className="nx-btn nx-btn-ghost h-7 w-7 shrink-0"
+              onClick={() => void remove(p)}
+              disabled={busyId === p.id}
+              aria-label={`Delete saved password for ${p.displayName ?? p.origin}`}
+              title="Delete credential"
+              className="nx-btn nx-btn-ghost h-7 w-7 shrink-0 disabled:opacity-40"
             >
-              ✕
+              <IconClose className="h-3.5 w-3.5" />
             </button>
           </div>
         ))}
@@ -1479,7 +1713,12 @@ function SecurityPage() {
   };
   useEffect(load, []);
 
-  if (!s) return <Page title="Security">Loading…</Page>;
+  if (!s)
+    return (
+      <Page title="Security">
+        <LoadingRows label="Reading security settings…" />
+      </Page>
+    );
 
   const set = async (patch: Partial<typeof s>): Promise<void> => {
     setS(await nexus.settings.update({ patch }));
@@ -1980,7 +2219,7 @@ function AddonsPage() {
                   load();
                 }}
               >
-                ✕
+                <IconClose className="h-3.5 w-3.5" />
               </button>
             )}
           </div>
@@ -2400,6 +2639,7 @@ function BackendCard() {
   const [message, setMessage] = useState("");
   const [checking, setChecking] = useState(false);
   const [updateResult, setUpdateResult] = useState<Awaited<ReturnType<typeof nexus.backend.checkUpdate>> | null>(null);
+  const [updateError, setUpdateError] = useState<string | null>(null);
   const [syncStatus, setSyncStatus] = useState<Awaited<ReturnType<typeof nexus.backend.syncStatus>> | null>(null);
 
   const load = (): void => {
@@ -2428,8 +2668,12 @@ function BackendCard() {
 
   const check = async (): Promise<void> => {
     setChecking(true);
+    setUpdateError(null);
     try {
       setUpdateResult(await nexus.backend.checkUpdate());
+    } catch (err) {
+      setUpdateResult(null);
+      setUpdateError(err instanceof Error ? err.message : String(err));
     } finally {
       setChecking(false);
     }
@@ -2443,7 +2687,7 @@ function BackendCard() {
         below. No telemetry or device identifiers are ever sent.
       </p>
       {!status ? (
-        <p className="text-[12px] text-fg-muted">Loading…</p>
+        <LoadingRows label="Reading backend status…" />
       ) : (
         <div className="space-y-3">
           <div>
@@ -2463,7 +2707,7 @@ function BackendCard() {
             {message && <p className="mt-1 text-[11px] text-fg-muted">{message}</p>}
             <div className="mt-1.5 space-y-0.5 text-[10px] text-fg-muted">
               <div className={status.valid ? "text-accent" : "text-danger"}>
-                {status.valid ? "✓ Valid hostname" : "✗ Invalid hostname"}
+                {status.valid ? "Hostname is valid" : "Hostname is invalid"}
               </div>
               <div className="break-all">Updates: {status.endpoints.update}latest.yml</div>
               <div className="break-all">Sync: {status.endpoints.sync}</div>
@@ -2509,6 +2753,9 @@ function BackendCard() {
             >
               {checking ? "Checking…" : "Check for updates"}
             </button>
+            {updateError && (
+              <p className="mt-2 text-[12px] text-danger" role="alert">{updateError}</p>
+            )}
             {updateResult && (
               <p className="mt-2 text-[12px]">
                 {updateResult.reason ? (
@@ -2646,7 +2893,12 @@ function SettingsPage() {
     void nexus.themes.list().then(setThemes).catch(() => {});
   }, []);
 
-  if (!s) return <Page title="Settings">Loading…</Page>;
+  if (!s)
+    return (
+      <Page title="Settings">
+        <LoadingRows label="Reading your settings…" />
+      </Page>
+    );
 
   const set = async (patch: Partial<typeof s>): Promise<void> => {
     setS(await nexus.settings.update({ patch }));
