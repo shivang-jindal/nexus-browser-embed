@@ -6,6 +6,7 @@ import {
   type InternalPageCategory,
 } from "@nexus/shared/types/internal-pages";
 import { nexus } from "../lib/api";
+import { IconSearch } from "./icons";
 
 /**
  * `nexus://urls` - the list of internal addresses.
@@ -100,7 +101,7 @@ export function UrlsPage() {
       </header>
 
       <label className="nx-field mb-6 flex h-10 items-center gap-2 px-3">
-        <span className="text-fg-muted">⌕</span>
+        <IconSearch className="h-4 w-4 shrink-0 text-fg-muted" />
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}

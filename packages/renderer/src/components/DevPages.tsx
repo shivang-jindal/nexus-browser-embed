@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { nexus } from "../lib/api";
+import { IconSearch } from "./icons";
 
 /**
  * `nexus://version` and `nexus://gpu`.
@@ -244,7 +245,7 @@ export function NetPage() {
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <label className="nx-field flex h-9 min-w-[220px] flex-1 items-center gap-2 px-3">
-          <span className="text-fg-muted">⌕</span>
+          <IconSearch className="h-4 w-4 shrink-0 text-fg-muted" />
           <input
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
