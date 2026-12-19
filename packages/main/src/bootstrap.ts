@@ -1,6 +1,10 @@
 import { toTs, fromTs, fromBool, stmt } from "./db";
 import { randomId } from "@nexus/shared/utils/id";
-import { DEFAULT_SETTINGS, SHIPPED_THEMES } from "@nexus/shared/types/browser";
+import {
+  AccentColorSchema,
+  DEFAULT_SETTINGS,
+  SHIPPED_THEMES,
+} from "@nexus/shared/types/browser";
 import type { Settings } from "@nexus/shared/types/browser";
 
 export type Boot = { profileId: string; workspaceId: string };
@@ -47,17 +51,26 @@ export function bootstrap(): Boot {
 }
 
 function seedTheme(): void {
-  // Seed every shipped identity. Idempotent, and it also back-fills themes
-  // added in a later version into an existing profile.
-  const ins = stmt<unknown, [string, string, string, string]>(
-    `INSERT OR IGNORE INTO themes (id, name, variant, author, description, tokens)
-     VALUES (?, ?, 'dark', 'Nexus', ?, ?)`,
+  // Seed every shipped identity. Idempotent, and the upsert also back-fills
+  // themes added in a later version into an existing profile - and refreshes
+  // a shipped theme's tokens when a release fixes one (a contrast failure,
+  // say). There is no user theme editor, so a shipped id is always the
+  // shipped theme.
+  const ins = stmt<unknown, [string, string, string, string, string]>(
+    `INSERT INTO themes (id, name, variant, author, description, tokens)
+     VALUES (?, ?, ?, 'Nexus', ?, ?)
+     ON CONFLICT(id) DO UPDATE SET
+       name = excluded.name,
+       variant = excluded.variant,
+       description = excluded.description,
+       tokens = excluded.tokens`,
   );
 
   for (const theme of SHIPPED_THEMES) {
     ins.run(
       theme.id,
       theme.name,
+      theme.variant,
       theme.description,
       JSON.stringify(theme.tokens),
     );
@@ -88,10 +101,17 @@ export function getSettings(): Settings {
   ).get();
   if (!row) return { ...DEFAULT_SETTINGS };
   try {
-    return {
+    const stored = {
       ...DEFAULT_SETTINGS,
       ...(JSON.parse(row.value) as Partial<Settings>),
     };
+    // A settings blob written by an older build can hold an accent that the
+    // current schema would reject. Rather than letting it reach --nx-accent,
+    // fall back to "no override" so the theme's own accent is used.
+    if (!AccentColorSchema.safeParse(stored.accentColor).success) {
+      stored.accentColor = DEFAULT_SETTINGS.accentColor;
+    }
+    return stored;
   } catch {
     return { ...DEFAULT_SETTINGS };
   }

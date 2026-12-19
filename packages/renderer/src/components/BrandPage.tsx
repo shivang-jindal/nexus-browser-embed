@@ -1,5 +1,7 @@
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { nexus } from "../lib/api";
+import { applyTheme, rgbTripletToHex } from "../lib/theme";
+import type { Theme } from "@nexus/shared/types/browser";
 
 /**
  * `nexus://brand` - the brand book.
@@ -90,6 +92,20 @@ const PALETTE = [
   { token: "--nx-danger", name: "Danger", role: "Refused, or broken." },
 ];
 
+/**
+ * "--nx-surface-2" -> "surface2".
+ *
+ * The token object uses camelCase keys while the CSS properties use
+ * kebab-case, so the palette has to translate rather than compare the two
+ * spellings - the mismatch is exactly why the "Raised" row used to print an
+ * empty hex.
+ */
+function tokenKey(token: string): string {
+  return token
+    .replace(/^--nx-/, "")
+    .replace(/-([a-z])/g, (_m, c: string) => c.toUpperCase());
+}
+
 const RULES = [
   {
     title: "Clear space",
@@ -118,36 +134,60 @@ const RULES = [
 ];
 
 export function BrandPage() {
-  const [theme, setTheme] = useState<string | null>(null);
-  const [themes, setThemes] = useState<
-    Array<{ id: string; name: string; tokens: Record<string, string> }>
-  >([]);
+  const [themes, setThemes] = useState<Theme[]>([]);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [accent, setAccent] = useState("");
 
-  useMemo(() => {
-    void nexus.themes
-      .list()
-      .then((all) =>
-        setThemes(
-          all.map((t) => ({
-            id: t.id,
-            name: t.name,
-            tokens: t.tokens as unknown as Record<string, string>,
-          })),
-        ),
-      )
+  /*
+   * One read for both lists. This used to be a useMemo doing side effects,
+   * which runs during render - twice under StrictMode - and it left the page
+   * unable to reflect a later settings change because nothing re-ran it.
+   */
+  useEffect(() => {
+    let alive = true;
+    void Promise.all([nexus.themes.list(), nexus.settings.get()])
+      .then(([all, settings]) => {
+        if (!alive) return;
+        setThemes(all);
+        setActiveId(settings.themeId);
+        setAccent(settings.accentColor);
+      })
       .catch(() => {});
-    void nexus.settings
-      .get()
-      .then((s) => setTheme(s.themeId))
-      .catch(() => {});
-    return null;
+    return () => {
+      alive = false;
+    };
   }, []);
 
-  const current = themes.find((t) => t.id === theme) ?? themes[0];
+  // The accent row follows an override changed anywhere else while this page
+  // is open - it is meant to show what the product paints, not a snapshot.
+  useEffect(
+    () =>
+      nexus.events.on("settings:onChanged", (next) => {
+        setActiveId(next.themeId);
+        setAccent(next.accentColor);
+      }),
+    [],
+  );
+
+  const current = themes.find((t) => t.id === activeId) ?? themes[0];
 
   /** The token's live value, as a colour the browser can paint. */
-  const colour = (token: string): string =>
-    `rgb(var(${token}) / 1)`;
+  const colour = (token: string): string => `rgb(var(${token}) / 1)`;
+
+  /**
+   * The hex shown beside a palette row.
+   *
+   * The accent row shows the user's override when one is set, because that
+   * is what the product is actually painting - the swatch next to it already
+   * comes from the live CSS variable.
+   */
+  const hexFor = (token: string): string => {
+    if (token === "--nx-accent" && accent) return accent;
+    const raw = current
+      ? (current.tokens as unknown as Record<string, string>)[tokenKey(token)]
+      : undefined;
+    return raw ? (rgbTripletToHex(raw) ?? "") : "";
+  };
 
   return (
     <div className="mx-auto w-full max-w-5xl px-8 py-8">
@@ -259,13 +299,7 @@ export function BrandPage() {
                 {p.role}
               </span>
               <code className="nx-mono shrink-0 text-fg-muted">
-                {current?.tokens[p.token.replace("--nx-", "")]?.replace(
-                  /(\d+) (\d+) (\d+)/,
-                  (_m, r, g, b) =>
-                    `#${[r, g, b]
-                      .map((n) => Number(n).toString(16).padStart(2, "0"))
-                      .join("")}`,
-                ) ?? ""}
+                {hexFor(p.token)}
               </code>
             </div>
           ))}
@@ -275,14 +309,23 @@ export function BrandPage() {
       {/* ---- the themes ---- */}
       <Section
         title="The themes"
-        note="The mark is monochrome by default. The green identities are shipped as themes, so nothing is lost - and every one of them restyles the whole product, because every colour in the application is a token."
+        note={`The mark is monochrome by default. The green identities are shipped as themes, so nothing is lost - and every one of them restyles the whole product, because every colour in the application is a token.${
+          accent ? ` Accent is currently overridden to ${accent}.` : ""
+        }`}
       >
         <div className="grid gap-3 sm:grid-cols-2">
           {themes.map((t) => (
             <button
               key={t.id}
+              aria-pressed={t.id === current?.id}
               onClick={() => {
-                setTheme(t.id);
+                // Paint first, persist second. applyTheme re-applies the
+                // user's accent override on top of the new theme.
+                setActiveId(t.id);
+                void nexus.themes
+                  .apply({ id: t.id })
+                  .then((applied) => applyTheme(applied))
+                  .catch(() => {});
                 void nexus.settings
                   .update({ patch: { themeId: t.id } })
                   .catch(() => {});
@@ -301,7 +344,7 @@ export function BrandPage() {
                     key={k}
                     className="h-7 w-7 rounded-md border border-border"
                     style={{
-                      background: `rgb(${t.tokens[k] ?? "0 0 0"} / 1)`,
+                      background: `rgb(${t.tokens[k]} / 1)`,
                     }}
                     aria-hidden
                   />
@@ -311,7 +354,9 @@ export function BrandPage() {
                 <span className="block text-[12.5px] font-semibold">
                   {t.name}
                 </span>
-                <span className="nx-mono block text-fg-muted">{t.id}</span>
+                <span className="nx-mono block text-fg-muted">
+                  {t.id} · {t.variant}
+                </span>
               </span>
               {t.id === current?.id && (
                 <span className="nx-badge nx-badge-accent shrink-0">Active</span>

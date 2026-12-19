@@ -17,8 +17,8 @@ This is the default theme, and because every colour in the application is a
 token, adopting it restyled the whole product — every glow, every gradient,
 every hairline — without a single component being touched.
 
-The three green identities are still shipped, as opt-in themes. Nothing was
-lost; the green became a choice rather than a constraint.
+The green identities are still shipped, as opt-in themes, and so are two light
+ones. Nothing was lost; the green became a choice rather than a constraint.
 
 | Theme | What it is |
 | --- | --- |
@@ -26,6 +26,8 @@ lost; the green became a choice rather than a constraint.
 | Apex | Emerald and lime on black — the original Nexus identity. |
 | Nocturne | The classic green-on-black. |
 | Vertex | Deep matrix green, darker and lower contrast. |
+| Daylight | Clean, high-contrast light theme with a deep green accent. |
+| Paper | Warm neutral light theme — newsprint instead of glass. |
 
 The mark ships in both: monochrome as the default, and the green version as
 `-accent.svg`.
