@@ -16,6 +16,7 @@ import { WelcomePage } from "./components/WelcomePage";
 import { VpnPage } from "./components/VpnPage";
 import { UrlsPage } from "./components/UrlsPage";
 import { BrandPage } from "./components/BrandPage";
+import { AccentPicker } from "./components/AccentPicker";
 import { TasksPage } from "./components/TasksPage";
 import { VersionPage, GpuPage, NetPage } from "./components/DevPages";
 import { initTheme, applyTheme } from "./lib/theme";
@@ -1213,6 +1214,7 @@ function ThemesPage() {
               setCurrent(t.id);
             }}
             className="nx-frame nx-wire-corners overflow-hidden text-left transition-transform hover:-translate-y-0.5"
+            aria-pressed={t.id === current}
             style={{
               borderColor:
                 t.id === current ? "rgb(var(--nx-accent) / 0.6)" : undefined,
@@ -1265,6 +1267,7 @@ function ThemesPage() {
           </button>
         ))}
       </div>
+      <AccentPicker />
       <WallpaperPicker />
     </Page>
   );
@@ -1284,8 +1287,8 @@ function WallpaperPicker() {
     <div className="mt-6">
       <h2 className="mb-1 text-[15px] font-semibold">Wallpaper</h2>
       <p className="mb-3 text-[12px] text-fg-muted">
-        The new-tab background. Each one is drawn from the active theme&apos;s own
-        greens, so it re-tints when you change theme.
+        The new-tab background. Each one is drawn from the active theme&apos;s
+        own accent colours, so it re-tints when you change theme.
       </p>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">

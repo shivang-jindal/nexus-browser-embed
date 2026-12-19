@@ -83,6 +83,22 @@
     color 160ms var(--nx-ease-smooth);
 }
 
+/*
+ * The variant hook.
+ *
+ * applyTheme() sets `color-scheme` inline as well, and inline wins - but
+ * mapping the attribute here means a document that only carries
+ * data-variant (a preview, a test, a static brand page) still gets native
+ * controls, scrollbars and form widgets in the right mode instead of a
+ * light theme with dark widgets.
+ */
+:root[data-variant="dark"] {
+  color-scheme: dark;
+}
+:root[data-variant="light"] {
+  color-scheme: light;
+}
+
 @layer base {
   * {
     border-color: rgb(var(--nx-border));
@@ -665,8 +681,10 @@
   }
   .nx-tile:hover .nx-tile-face {
     border-color: rgb(var(--nx-accent) / 0.45);
+    /* Theme shadow rather than a fixed black one: on a light theme a
+       half-opaque black drop shadow reads as dirt, not depth. */
     box-shadow:
-      0 10px 30px rgb(0 0 0 / 0.5),
+      var(--nx-shadow-md),
       0 0 22px rgb(var(--nx-accent) / 0.14);
   }
 

@@ -137,6 +137,32 @@ export const PasswordSchema = z.object({
 export type Password = z.infer<typeof PasswordSchema>;
 
 /* ------------------------------------------------------------------ *
+ * Colour primitives
+ *
+ * Shared by the settings schema (the accent override) and the theme schema
+ * (token colours), and declared before either of them uses them.
+ * ------------------------------------------------------------------ */
+
+/** A `#rrggbb` colour - the format a colour input produces. */
+export const HexColorSchema = z
+  .string()
+  .regex(/^#[0-9a-fA-F]{6}$/, "expected #rrggbb");
+
+export const isHexColor = (value: string): boolean =>
+  HexColorSchema.safeParse(value).success;
+
+/**
+ * The user's accent override, persisted in settings.
+ *
+ * The empty string is meaningful: it means "no override, use the active
+ * theme's own accent". Anything else must be a full six-digit hex colour, so a
+ * typo can never be written into the settings store and then injected into
+ * `--nx-accent`.
+ */
+export const AccentColorSchema = z.union([z.literal(""), HexColorSchema]);
+export type AccentColor = z.infer<typeof AccentColorSchema>;
+
+/* ------------------------------------------------------------------ *
  * Settings
  * ------------------------------------------------------------------ */
 
@@ -170,7 +196,8 @@ export const SettingsSchema = z.object({
   homepage: z.string(),
   newTabUrl: z.string(),
   themeId: z.string(),
-  accentColor: z.string(),
+  /** User accent override; empty means the theme's own accent. */
+  accentColor: AccentColorSchema,
   /** New-tab background. */
   wallpaper: WallpaperSchema,
   /** Freeze new-tab animation for reduced motion or battery. */
@@ -311,7 +338,7 @@ export const DEFAULT_SETTINGS: Settings = {
   homepage: "nexus://newtab",
   newTabUrl: "nexus://newtab",
   themeId: "nexus-obsidian",
-  accentColor: "#00e676",
+  accentColor: "",
   wallpaper: "aurora",
   reduceMotion: false,
   avatarGlyph: null,
@@ -693,18 +720,56 @@ export type AiProvider = z.infer<typeof AiProviderSchema>;
  * Theming
  * ------------------------------------------------------------------ */
 
+/**
+ * Tokens are consumed by Tailwind as `rgb(var(--nx-bg) / <alpha-value>)`, so
+ * each colour MUST be three space-separated 0-255 integers. Validating this
+ * stops a theme author from writing `--nx-bg: #0b0d12` and silently breaking
+ * every colour in the app.
+ *
+ * The component range is part of the pattern: a triplet like `300 0 0` is
+ * well-formed text but not a colour, and CSS would clamp it to something the
+ * author never chose.
+ */
+const RGB_COMPONENT = "(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)";
+export const rgbTriplet = z
+  .string()
+  .regex(
+    new RegExp(`^${RGB_COMPONENT} ${RGB_COMPONENT} ${RGB_COMPONENT}$`),
+    "expected 'R G B' with 0-255 components",
+  );
+
+export const ThemeColorTokenSchema = rgbTriplet;
+
+/**
+ * Accent swatches offered next to the custom colour picker.
+ *
+ * Every entry is a `#rrggbb` string - the same shape the custom picker and the
+ * settings schema accept - so the presets and the manual path go through one
+ * validator rather than two.
+ */
+export const ACCENT_PRESETS = [
+  { id: "nexus", name: "Nexus Green", hex: "#00e676" },
+  { id: "emerald", name: "Emerald", hex: "#10b981" },
+  { id: "cyan", name: "Cyan", hex: "#22d3ee" },
+  { id: "azure", name: "Azure", hex: "#4f8cff" },
+  { id: "violet", name: "Violet", hex: "#a78bfa" },
+  { id: "amber", name: "Amber", hex: "#ffc400" },
+  { id: "crimson", name: "Crimson", hex: "#ff4a6c" },
+  { id: "rose", name: "Rose", hex: "#f472b6" },
+] as const;
+
 export const ThemeTokenSchema = z.object({
-  bg: z.string(),
-  surface: z.string(),
-  surface2: z.string(),
-  border: z.string(),
-  fg: z.string(),
-  fgMuted: z.string(),
-  accent: z.string(),
-  accent2: z.string(),
-  success: z.string(),
-  warning: z.string(),
-  danger: z.string(),
+  bg: rgbTriplet,
+  surface: rgbTriplet,
+  surface2: rgbTriplet,
+  border: rgbTriplet,
+  fg: rgbTriplet,
+  fgMuted: rgbTriplet,
+  accent: rgbTriplet,
+  accent2: rgbTriplet,
+  success: rgbTriplet,
+  warning: rgbTriplet,
+  danger: rgbTriplet,
   shadowSm: z.string(),
   shadowMd: z.string(),
   shadowLg: z.string(),
@@ -719,22 +784,13 @@ export const ThemeTokenSchema = z.object({
 });
 export type ThemeTokens = z.infer<typeof ThemeTokenSchema>;
 
-/**
- * Tokens are consumed by Tailwind as `rgb(var(--nx-bg) / <alpha-value>)`, so
- * each colour MUST be three space-separated 0-255 integers. Validating this
- * stops a theme author from writing `--nx-bg: #0b0d12` and silently breaking
- * every colour in the app.
- */
-export const rgbTriplet = z
-  .string()
-  .regex(/^\d{1,3} \d{1,3} \d{1,3}$/, "expected 'R G B' with 0-255 components");
-
-export const ThemeColorTokenSchema = rgbTriplet;
+export const ThemeVariantSchema = z.enum(["dark", "light"]);
+export type ThemeVariant = z.infer<typeof ThemeVariantSchema>;
 
 export const ThemeSchema = z.object({
   id: z.string(),
   name: z.string(),
-  variant: z.enum(["dark", "light"]),
+  variant: ThemeVariantSchema,
   author: z.string(),
   description: z.string().nullable(),
   tokens: ThemeTokenSchema,
@@ -874,35 +930,121 @@ export const NEXUS_APEX_TOKENS: ThemeTokens = {
   easeSmooth: "cubic-bezier(0.5, 0, 0.2, 1)",
 };
 
+/**
+ * "Daylight" - the clean light identity.
+ *
+ * A near-white field with a faint green cast, white raised surfaces and a
+ * deep green accent. The accent is deliberately dark rather than the
+ * fluorescent green of the dark themes: on a light field a bright green is
+ * barely visible, and the same hue at ~35% lightness clears the 4.5:1 text
+ * contrast bar on all three surfaces instead of failing it.
+ */
+export const NEXUS_DAYLIGHT_TOKENS: ThemeTokens = {
+  bg: "250 251 250",
+  surface: "255 255 255",
+  surface2: "240 244 241",
+  border: "196 205 199",
+  fg: "16 24 20",
+  fgMuted: "82 96 89",
+  accent: "0 128 64",
+  accent2: "0 110 100",
+  success: "0 122 61",
+  warning: "146 64 14",
+  danger: "190 18 60",
+  shadowSm: "0 1px 2px rgb(16 24 20 / 0.08)",
+  shadowMd: "0 6px 18px rgb(16 24 20 / 0.1), 0 2px 6px rgb(16 24 20 / 0.06)",
+  shadowLg: "0 22px 60px rgb(16 24 20 / 0.14), 0 8px 24px rgb(16 24 20 / 0.08)",
+  shadowGlow: "0 0 0 1px rgb(0 128 64 / 0.3), 0 0 26px rgb(0 128 64 / 0.14)",
+  radiusSm: "6px",
+  radiusMd: "10px",
+  radiusLg: "16px",
+  radiusXl: "22px",
+  easeSnappy: "cubic-bezier(0.16, 1, 0.3, 1)",
+  easeBouncy: "cubic-bezier(0.34, 1.56, 0.64, 1)",
+  easeSmooth: "cubic-bezier(0.4, 0, 0.2, 1)",
+};
+
+/**
+ * "Paper" - the warm neutral light identity.
+ *
+ * Newsprint rather than glass: a warm off-white field, cream raised surfaces
+ * and an ink-brown accent. Every colour carries a little of the same warmth
+ * so nothing reads as a cool grey left over from the dark themes, and the
+ * browns are dark enough that the accent still works as a text colour.
+ */
+export const NEXUS_PAPER_TOKENS: ThemeTokens = {
+  bg: "246 242 235",
+  surface: "252 249 243",
+  surface2: "238 232 221",
+  border: "203 193 176",
+  fg: "48 42 32",
+  fgMuted: "104 92 72",
+  accent: "140 70 20",
+  accent2: "94 61 34",
+  success: "36 110 60",
+  warning: "146 80 0",
+  danger: "172 32 48",
+  shadowSm: "0 1px 2px rgb(60 48 30 / 0.1)",
+  shadowMd: "0 6px 18px rgb(60 48 30 / 0.12), 0 2px 6px rgb(60 48 30 / 0.07)",
+  shadowLg: "0 22px 60px rgb(60 48 30 / 0.16), 0 8px 24px rgb(60 48 30 / 0.09)",
+  shadowGlow: "0 0 0 1px rgb(140 70 20 / 0.3), 0 0 26px rgb(140 70 20 / 0.14)",
+  radiusSm: "5px",
+  radiusMd: "9px",
+  radiusLg: "14px",
+  radiusXl: "20px",
+  easeSnappy: "cubic-bezier(0.16, 1, 0.3, 1)",
+  easeBouncy: "cubic-bezier(0.34, 1.56, 0.64, 1)",
+  easeSmooth: "cubic-bezier(0.4, 0, 0.2, 1)",
+};
+
 /** Every theme that ships with the app, in menu order. */
 export const SHIPPED_THEMES: ReadonlyArray<{
   id: string;
   name: string;
   description: string;
+  variant: ThemeVariant;
   tokens: ThemeTokens;
 }> = [
   {
     id: "nexus-obsidian",
     name: "Obsidian",
     description: "Black and white. The Nexus identity, in monochrome.",
+    variant: "dark",
     tokens: NEXUS_OBSIDIAN_TOKENS,
   },
   {
     id: "nexus-apex",
     name: "Apex",
     description: "Emerald and lime on black - the original Nexus identity.",
+    variant: "dark",
     tokens: NEXUS_APEX_TOKENS,
   },
   {
     id: "nexus-nocturne",
     name: "Nocturne",
     description: "The classic Nexus green-on-black.",
+    variant: "dark",
     tokens: NEXUS_NOCTURNE_TOKENS,
   },
   {
     id: "nexus-vertex",
     name: "Vertex",
     description: "Deep matrix green, darker and lower contrast.",
+    variant: "dark",
     tokens: NEXUS_VERTEX_TOKENS,
+  },
+  {
+    id: "nexus-daylight",
+    name: "Daylight",
+    description: "Clean, high-contrast light theme with a deep green accent.",
+    variant: "light",
+    tokens: NEXUS_DAYLIGHT_TOKENS,
+  },
+  {
+    id: "nexus-paper",
+    name: "Paper",
+    description: "Warm neutral light theme - newsprint instead of glass.",
+    variant: "light",
+    tokens: NEXUS_PAPER_TOKENS,
   },
 ];

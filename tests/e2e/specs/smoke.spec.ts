@@ -2221,7 +2221,8 @@ test("settings round-trip with Zod-validated results", async () => {
   const result = await inChrome<{ accent: string; block: boolean }>(
     `window.nexus.settings.get().then(s => ({ accent: s.accentColor, block: s.contentBlockingEnabled }))`,
   );
-  expect(result).toEqual({ accent: "#00e676", block: true });
+  // The accent is an override: empty means "follow the active theme".
+  expect(result).toEqual({ accent: "", block: true });
 });
 
 test("omnibox classifies a bare domain as a URL, not a search", async () => {

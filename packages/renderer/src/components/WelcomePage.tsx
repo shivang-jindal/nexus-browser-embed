@@ -106,7 +106,8 @@ export function WelcomePage() {
             <section>
               <h2 className="mb-1 text-[17px] font-semibold">Pick an identity</h2>
               <p className="mb-4 text-[12px] text-fg-muted">
-                Every theme is green on black. Change it whenever you like.
+                Dark and light identities, all shipped. Change it whenever you
+                like.
               </p>
               <div className="space-y-2">
                 {themes.map((t) => (
@@ -155,7 +156,7 @@ export function WelcomePage() {
             <section>
               <h2 className="mb-1 text-[17px] font-semibold">Set the background</h2>
               <p className="mb-4 text-[12px] text-fg-muted">
-                Drawn from the theme&apos;s own greens. Turn on reduced motion if
+                Drawn from the theme&apos;s own accent colours. Turn on reduced motion if
                 animation bothers you - it can be changed later.
               </p>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
