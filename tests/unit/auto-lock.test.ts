@@ -1,7 +1,9 @@
 import { describe, it, expect } from "vitest";
 import {
   shouldAutoLock,
+  shouldLockOnSystemEvent,
   type AutoLockInput,
+  type SystemLockInput,
 } from "../../packages/main/src/services/auto-lock";
 
 /**
@@ -48,5 +50,32 @@ describe("shouldAutoLock", () => {
   it("treats a negative idle time as no idleness", () => {
     // A platform quirk returning a negative number must not lock immediately.
     expect(shouldAutoLock({ ...base, idleSeconds: -5 })).toBe(false);
+  });
+});
+
+const systemBase: SystemLockInput = {
+  enabled: true,
+  unlocked: true,
+  lockConfigured: true,
+  hasPassphrase: true,
+};
+
+describe("shouldLockOnSystemEvent", () => {
+  it("locks an open gate when the system suspends or locks", () => {
+    expect(shouldLockOnSystemEvent(systemBase)).toBe(true);
+  });
+
+  it("respects the setting", () => {
+    expect(shouldLockOnSystemEvent({ ...systemBase, enabled: false })).toBe(false);
+  });
+
+  it("does nothing when the gate is already closed", () => {
+    expect(shouldLockOnSystemEvent({ ...systemBase, unlocked: false })).toBe(false);
+  });
+
+  it("never creates a one-way door", () => {
+    // Same rule as the idle lock: no passphrase means no way back in.
+    expect(shouldLockOnSystemEvent({ ...systemBase, lockConfigured: false })).toBe(false);
+    expect(shouldLockOnSystemEvent({ ...systemBase, hasPassphrase: false })).toBe(false);
   });
 });

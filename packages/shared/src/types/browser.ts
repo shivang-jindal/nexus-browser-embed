@@ -275,6 +275,8 @@ export const SettingsSchema = z.object({
   vaultEnabled: z.boolean(),
   /** Seconds before an idle vault re-locks. 0 disables auto-lock. */
   vaultAutoLockSeconds: z.number().int().min(0).max(86_400),
+  /** Re-lock when the OS suspends or the screen locks. */
+  lockOnSystemSleep: z.boolean(),
   /** Show a reveal confirmation before a stored password is decrypted. */
   vaultRequireRevealConfirmation: z.boolean(),
 
@@ -369,6 +371,7 @@ export const DEFAULT_SETTINGS: Settings = {
   cookiePolicy: "block-third-party",
   vaultEnabled: true,
   vaultAutoLockSeconds: 300,
+  lockOnSystemSleep: true,
   vaultRequireRevealConfirmation: true,
   privacyNotificationsEnabled: true,
   torEnabled: false,

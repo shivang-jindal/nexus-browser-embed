@@ -39,5 +39,30 @@ export function shouldAutoLock(input: AutoLockInput): boolean {
   return input.idleSeconds >= input.autoLockSeconds;
 }
 
+export type SystemLockInput = {
+  /** The "Lock when the system sleeps or locks" setting. */
+  enabled: boolean;
+  /** Whether the app gate is currently open. */
+  unlocked: boolean;
+  /** Whether a passphrase lock is configured at all. */
+  lockConfigured: boolean;
+  /** Whether an account with a passphrase exists, so unlocking is possible. */
+  hasPassphrase: boolean;
+};
+
+/**
+ * Should the gate close because the OS suspended or the screen locked?
+ *
+ * Same one-way-door rule as the idle lock: never lock when there is no
+ * passphrase to come back through. A machine that is asleep or at a lock screen
+ * is exactly when an unattended browser should not stay open.
+ */
+export function shouldLockOnSystemEvent(input: SystemLockInput): boolean {
+  if (!input.enabled) return false;
+  if (!input.unlocked) return false;
+  if (!input.lockConfigured || !input.hasPassphrase) return false;
+  return true;
+}
+
 /** How often the idle check runs. Cheap enough to notice within ten seconds. */
 export const AUTO_LOCK_POLL_MS = 10_000;

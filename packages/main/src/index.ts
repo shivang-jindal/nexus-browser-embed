@@ -15,7 +15,7 @@ import {
 import { randomId } from "@nexus/shared/utils/id";
 import { upsertDownload, trackDownload, downloadById } from "./handlers/data";
 import { homepageTarget } from "./services/startup";
-import { shouldAutoLock, AUTO_LOCK_POLL_MS } from "./services/auto-lock";
+import { shouldAutoLock, shouldLockOnSystemEvent, AUTO_LOCK_POLL_MS } from "./services/auto-lock";
 import { clearSessionData } from "./services/clear-on-exit";
 import { loadSession, saveSession } from "./services/session";
 import {
@@ -203,6 +203,36 @@ function startAutoLockWatch(): void {
   timer.unref?.();
 }
 
+/**
+ * Lock the gate when the operating system suspends or the screen locks.
+ *
+ * An idle timer cannot see a laptop lid closing or a user pressing Win+L, and
+ * those are exactly the moments the machine becomes unattended. The setting
+ * defaults on; the same one-way-door rule as the idle lock applies (no
+ * passphrase, no lock).
+ */
+function startSystemLockWatch(): void {
+  const maybeLock = () => {
+    try {
+      const { lockOnSystemSleep } = getSettings();
+      if (
+        shouldLockOnSystemEvent({
+          enabled: lockOnSystemSleep,
+          unlocked: isUnlocked(),
+          lockConfigured: getLockSetting(),
+          hasPassphrase: hasLocalPassphrase(),
+        })
+      ) {
+        lockNow();
+      }
+    } catch (err) {
+      console.warn("[auto-lock] system lock failed:", err);
+    }
+  };
+  powerMonitor.on("suspend", maybeLock);
+  powerMonitor.on("lock-screen", maybeLock);
+}
+
 /* ------------------------------- boot -------------------------------- */
 
 void app.whenReady().then(() => {
@@ -249,6 +279,7 @@ void app.whenReady().then(() => {
   }
 
   startAutoLockWatch();
+  startSystemLockWatch();
 
   /*
    * Restore the whole window arrangement, not just one window's tabs.

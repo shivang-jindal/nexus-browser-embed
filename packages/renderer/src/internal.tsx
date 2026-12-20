@@ -1845,6 +1845,12 @@ function SecurityPage() {
             <option value={86400}>24 hours</option>
           </select>
         </label>
+        <Toggle
+          label="Lock when the system sleeps or locks"
+          hint="Closes the vault gate when the OS suspends or the screen locks. Needs a device passphrase."
+          value={s.lockOnSystemSleep}
+          onToggle={(v) => void set({ lockOnSystemSleep: v })}
+        />
         <div className="flex flex-wrap gap-2 pt-3">
           <button
             onClick={async () => {
