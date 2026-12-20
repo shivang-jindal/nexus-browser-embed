@@ -4,6 +4,7 @@ import { stmt, toTs } from "../db";
 import type { Settings } from "@nexus/shared/types/browser";
 import type { RequestDecision } from "./request-policy";
 import { applySpellcheckSetting, globalContentRule } from "./content-policy";
+import { isLoopbackUrl } from "./loopback";
 
 /**
  * Security enforcement.
@@ -40,24 +41,11 @@ const siteCache = new Map<string, SiteRow>();
 /**
  * Is this a loopback address?
  *
- * Loopback is exempt from the HTTPS upgrade, the same way Chrome's
- * HTTPS-First Mode exempts it. A developer running a local server on
- * `http://localhost:3000` is not making a security mistake, and rewriting
- * their address to https would break their work for no benefit.
+ * The rule lives in `loopback.ts` so it is tested as a range (127.0.0.0/8 and
+ * the IPv6 forms), not as one hard-coded address.
  */
 function isLoopback(url: string): boolean {
-  try {
-    const host = new URL(url).hostname.toLowerCase();
-    return (
-      host === "localhost" ||
-      host === "127.0.0.1" ||
-      host === "[::1]" ||
-      host === "::1" ||
-      host.endsWith(".localhost")
-    );
-  } catch {
-    return false;
-  }
+  return isLoopbackUrl(url);
 }
 
 function siteFor(url: string): SiteRow | null {
