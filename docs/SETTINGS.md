@@ -78,12 +78,15 @@ session fails to clear, the others still run and the failure is logged.
 | --- | --- | --- |
 | `vaultEnabled` | `vault:*` handlers | Turns saved-password storage on or off. |
 | `vaultAutoLockSeconds` | `services/auto-lock.ts`, checked by `index.ts` against `powerMonitor.getSystemIdleTime()` | Re-locks the app after this many seconds without keyboard or mouse input. 0 disables it. |
+| `lockOnSystemSleep` | `services/auto-lock.ts`, wired to `powerMonitor` suspend / lock-screen in `index.ts` | Locks the app when the operating system suspends or the screen locks, which the idle timer cannot see. On by default. |
 | `vaultRequireRevealConfirmation` | `vault:reveal` in `handlers/security.ts` via `services/vault-policy.ts` | Shows a native confirmation before a stored secret is decrypted. Declining returns `password: null`; the renderer keeps the mask. |
 
 **Honest limits.** Auto-lock only applies when a passphrase lock is configured
 *and* an account with a passphrase exists - locking with no way back in would be
 a one-way door. The idle time is the OS's, so it means "the person is away from
-the machine", not "the browser is in the background". The reveal confirmation is
+the machine", not "the browser is in the background". The suspend / screen-lock
+lock uses the OS events directly, so it also fires when the idle timer would
+not have; it follows the same one-way-door rule. The reveal confirmation is
 enforced in the main process (a native dialog the renderer cannot dismiss), not
 drawn by the page.
 
