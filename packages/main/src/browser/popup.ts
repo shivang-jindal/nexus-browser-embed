@@ -1,6 +1,7 @@
 import { shell } from "electron";
 import type { NexusWindow } from "./window-controller";
-import { isDangerousUrl } from "./navigation";
+import { blockedNavigationReason } from "./navigation";
+import { emit } from "../ipc-registry";
 
 /** Schemes we are willing to hand to the OS default handler. */
 const OS_ALLOWED = new Set(["http:", "https:", "mailto:", "tel:", "sms:"]);
@@ -47,6 +48,11 @@ export function handleNewWindow(ctl: NexusWindow, url: string): void {
     return;
   }
 
-  if (isDangerousUrl(url)) return;
+  // A scheme we will not open: say so rather than letting the click vanish.
+  const reason = blockedNavigationReason(url);
+  if (reason) {
+    emit("page:onNavigationBlocked", { reason });
+    return;
+  }
   void openExternal(url);
 }

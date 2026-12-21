@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  blockedNavigationReason,
   isDangerousUrl,
   schemeOf,
   shouldBlockNavigation,
@@ -50,4 +51,13 @@ describe("navigation guard", () => {
     expect(shouldBlockNavigation("")).toBe(true);
   });
 
+  it("explains a refusal, and never includes the page-supplied URL", () => {
+    const reason = blockedNavigationReason("javascript:alert(document.cookie)");
+    expect(reason).toMatch(/javascript:/);
+    expect(reason).not.toContain("alert");
+
+    expect(blockedNavigationReason("https://example.com")).toBeNull();
+    expect(blockedNavigationReason("nexus://history")).toBeNull();
+    expect(blockedNavigationReason("")).toMatch(/could not read/i);
+  });
 });

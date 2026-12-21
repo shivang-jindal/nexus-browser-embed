@@ -1664,6 +1664,21 @@ export const IpcEventSchema = {
     }),
   },
 
+  /**
+   * A navigation was refused by the scheme guard.
+   *
+   * The page asked to go somewhere the browser will not follow (for example a
+   * `javascript:` or `file:` link). Without this the click simply did
+   * nothing and the user had no way to tell a blocked link from a broken one.
+   * The URL is not included: it came from the page.
+   */
+  "page:onNavigationBlocked": {
+    payload: z.object({
+      /** Already-worded reason, built next to the decision itself. */
+      reason: z.string(),
+    }),
+  },
+
   "page:onContextMenu": {
     payload: z.object({
       menuId: z.string(),

@@ -3,6 +3,7 @@ import type { BrowserWindow, Session } from "electron";
 
 import { randomId } from "@nexus/shared/utils/id";
 import { installNexusHandlerOn } from "../protocol";
+import { emit } from "../ipc-registry";
 import { preloadPath } from "../paths";
 import type { Tab, TabState } from "@nexus/shared/types/browser";
 import { INTERNAL_PAGE_TITLES } from "@nexus/shared/types/internal-pages";
@@ -1091,8 +1092,13 @@ export class NexusWindow {
     });
 
     wc.on("will-navigate", (event, url) => {
-      const { shouldBlockNavigation } = require("./navigation") as typeof import("./navigation");
-      if (shouldBlockNavigation(url)) event.preventDefault();
+      const { blockedNavigationReason } = require("./navigation") as typeof import("./navigation");
+      const reason = blockedNavigationReason(url);
+      if (!reason) return;
+      event.preventDefault();
+      // Say why. A blocked link that silently does nothing is
+      // indistinguishable from a broken one.
+      emit("page:onNavigationBlocked", { reason }, this.win);
     });
   }
 

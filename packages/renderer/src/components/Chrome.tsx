@@ -314,6 +314,22 @@ const offUpdate = nexus.events.on("tabs:onUpdated", (tab) => {
     setPrivacyLeaks((prev) => prev.filter((l) => l.id !== id));
   };
 
+  /**
+   * Blocked navigations.
+   *
+   * The guard in the main process refuses `javascript:`, `file:` and the rest,
+   * but a refused link otherwise looks like a broken one - nothing happens and
+   * nothing says why. The reason is worded in the main process next to the
+   * decision, so the notice cannot describe a different rule than the one
+   * enforced.
+   */
+  useEffect(() => {
+    const unsub = nexus.events.on("page:onNavigationBlocked", (blocked) => {
+      flash(blocked.reason);
+    });
+    return () => unsub();
+  }, [flash]);
+
   const leakIcon = (kind: string): string => {
     switch (kind) {
       case "credential-revealed": return "◉";

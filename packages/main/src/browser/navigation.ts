@@ -46,3 +46,18 @@ export function shouldBlockNavigation(url: string): boolean {
   if (isDangerousUrl(url)) return true;
   return false;
 }
+
+/**
+ * The user-facing reason a navigation was refused, or null when it was fine.
+ *
+ * A blocked navigation otherwise looks like a dead link: the page does
+ * nothing and nothing says why. The reason is built here, next to the rule,
+ * so the notice can never describe a different decision than the one made.
+ * The URL itself is deliberately not included - it came from the page.
+ */
+export function blockedNavigationReason(url: string): string | null {
+  if (!shouldBlockNavigation(url)) return null;
+  const scheme = schemeOf(url);
+  if (!scheme) return "Nexus blocked an address it could not read.";
+  return `Nexus blocked a ${scheme}: link because that scheme is not safe to open here.`;
+}
