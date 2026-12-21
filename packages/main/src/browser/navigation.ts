@@ -4,19 +4,25 @@
  * not merely at the UI layer.
  */
 
+/**
+ * Scheme names WITHOUT the colon, to match `schemeOf`.
+ *
+ * They used to carry their colons while `schemeOf` stripped them, so no entry
+ * ever matched and this guard allowed everything it was written to stop.
+ */
 const DANGEROUS_SCHEMES = [
-  "javascript:",
-  "vbscript:",
-  "file:",
-  "data:",
-  "blob:",
-  "about:",
-  "chrome:",
-  "devtools:",
-  "chrome-extension:",
-  "view-source:",
-  "ws:",
-  "wss:",
+  "javascript",
+  "vbscript",
+  "file",
+  "data",
+  "blob",
+  "about",
+  "chrome",
+  "devtools",
+  "chrome-extension",
+  "view-source",
+  "ws",
+  "wss",
 ];
 
 export function schemeOf(url: string): string {
