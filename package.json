@@ -17,7 +17,6 @@
     "build": "npm run build:brand && npm run build:node && npm -w @nexus/renderer run build && npm run build:integrity",
     "build:node": "npm run build:main && npm run build:preload && npm run build:shared",
     "build:brand": "node scripts/build-brand.mjs",
-    "fetch:blood": "node scripts/fetch-blood.mjs",
     "brand:generate": "node scripts/generate-brand.mjs",
     "brand:render": "node scripts/render-brand.mjs",
     "build:main": "npm -w @nexus/main run build",

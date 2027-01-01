@@ -380,10 +380,6 @@ export const api: NexusApi = {
   power: {
     sweep: () => invoke("power:sweep", undefined),
   },
-  blood: {
-    status: () => invoke("blood:status", undefined),
-    extract: (i) => invoke("blood:extract", i),
-  },
   events: { on },
   env,
 };
@@ -417,7 +413,6 @@ export function inertBridge(): NexusApi {
     net: undefined,
     zen: undefined,
     power: undefined,
-    blood: undefined,
     events: { on: () => () => undefined },
   } as unknown as NexusApi;
 }
