@@ -1,5 +1,12 @@
-import { app, type WebContentsView } from "electron";
+import { app, BrowserWindow, dialog, type WebContentsView } from "electron";
+import fs from "node:fs/promises";
+import path from "node:path";
 import { registerIpc } from "../ipc-registry";
+import {
+  collectCssAudit,
+  combinedCssText,
+  summarizeCssAudit,
+} from "../services/css-audit";
 import { controllerFor } from "../browser/window-manager";
 import { getSettings, saveSettings } from "../bootstrap";
 import {
@@ -124,6 +131,80 @@ export function registerDevToolsHandlers(): void {
     } catch {
       /* nothing was open */
     }
+  });
+
+  /**
+   * The webContents of one WEB tab, for the css page and exports.
+   *
+   * Internal pages are refused by name: `nexus://css` runs inside a tab
+   * view, so "the active tab" from here is the audit page itself. The
+   * renderer passes an explicit website tab id; anything else is a clear
+   * error, not a silent audit of Nexus's own chrome.
+   */
+  function webTabOf(event: Electron.IpcMainInvokeEvent, tabId: string): Electron.WebContents {
+    const ctl = controllerFor(event.sender.id);
+    const view = ctl?.getTab(tabId)?.view as WebContentsView | undefined;
+    const wc = view?.webContents ?? null;
+    if (!wc) throw new Error("That tab is not loaded. Open the website, then try again.");
+    const url = wc.getURL();
+    if (url.startsWith("nexus://") || url === "about:blank") {
+      throw new Error("Choose a website tab to audit — internal Nexus pages have no page CSS to measure.");
+    }
+    return wc;
+  }
+
+  registerIpc("devtools:cssAudit", async (event, input) => {
+    const wc = webTabOf(event, input.tabId);
+    const collected = await collectCssAudit(wc);
+    if (!collected) {
+      throw new Error("Could not read that page's stylesheets. It may still be loading.");
+    }
+    return summarizeCssAudit(collected);
+  });
+
+  registerIpc("devtools:exportPage", async (event, input) => {
+    const wc = webTabOf(event, input.tabId);
+    let contents: string;
+    let extension: string;
+    let label: string;
+    if (input.kind === "html") {
+      // webContents.pageHTML() is not in this Electron version's types; the
+      // rendered document is the same string via an isolated-world read.
+      const raw = (await wc.executeJavaScriptInIsolatedWorld(
+        9912,
+        [{ code: `(() => "<!doctype html>\\n" + document.documentElement.outerHTML)()` }],
+        false,
+      )) as string;
+      contents = raw;
+      extension = "html";
+      label = "Save page HTML";
+    } else {
+      const collected = await collectCssAudit(wc);
+      if (!collected) throw new Error("Could not read that page's stylesheets to export them.");
+      contents = combinedCssText(collected);
+      extension = "css";
+      label = "Save page CSS";
+    }
+    const host = (() => {
+      try {
+        return new URL(wc.getURL()).hostname.replace(/[^\w.-]/g, "-") || "page";
+      } catch {
+        return "page";
+      }
+    })();
+    const win =
+      BrowserWindow.fromWebContents(event.sender) ?? BrowserWindow.getAllWindows()[0];
+    const options: Electron.SaveDialogOptions = {
+      title: label,
+      defaultPath: path.join(app.getPath("downloads"), `${host}.${extension}`),
+      filters: [{ name: extension.toUpperCase(), extensions: [extension] }],
+    };
+    const result = win
+      ? await dialog.showSaveDialog(win, options)
+      : await dialog.showSaveDialog(options);
+    if (result.canceled || !result.filePath) return { saved: false as const, path: null };
+    await fs.writeFile(result.filePath, contents, "utf8");
+    return { saved: true as const, path: result.filePath };
   });
 
   registerIpc("devtools:toggle", (event, input) => {

@@ -343,6 +343,15 @@ export const INTERNAL_PAGES: readonly InternalPage[] = [
     keywords: ["net internals", "requests", "network", "traffic", "dns"],
     status: "available",
   },
+  {
+    id: "css",
+    title: "CSS Audit",
+    category: "Developer",
+    description:
+      "Measure a page's CSS: rule and declaration counts, !important use, repeated properties, per-stylesheet sizes — and export the page HTML or all of its CSS.",
+    keywords: ["css", "styles", "stylesheet", "audit", "inspect", "lint"],
+    status: "available",
+  },
 ];
 
 /**

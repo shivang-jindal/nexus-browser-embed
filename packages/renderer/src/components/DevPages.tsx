@@ -308,3 +308,195 @@ export function NetPage() {
     </div>
   );
 }
+
+/* --------------------------------- css audit --------------------------------- */
+
+type CssAuditResult = Awaited<ReturnType<typeof nexus.devtools.cssAudit>>;
+type TabChoice = { id: string; title: string; url: string };
+
+function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+/**
+ * `nexus://css` — measure a page's CSS without opening DevTools.
+ *
+ * The audit runs against a chosen WEBSITE tab (this page lives in its own
+ * tab, so "the active tab" would be Nexus itself). Counts come from the
+ * main process's analyzer over the stylesheets the page itself can read;
+ * cross-origin sheets are reported as inaccessible, never estimated.
+ */
+export function CssAuditPage() {
+  const [tabs, setTabs] = useState<TabChoice[]>([]);
+  const [tabId, setTabId] = useState("");
+  const [result, setResult] = useState<CssAuditResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    void nexus.tabs
+      .list({ workspaceId: "" })
+      .then((all) => {
+        if (!alive) return;
+        const web = (all ?? []).filter(
+          (t) => t.url && !t.url.startsWith("nexus://"),
+        ) as TabChoice[];
+        setTabs(web);
+        if (web[0]) setTabId(web[0].id);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const run = async (): Promise<void> => {
+    if (!tabId) return;
+    setBusy(true);
+    setError(null);
+    setNote(null);
+    try {
+      setResult(await nexus.devtools.cssAudit({ tabId }));
+    } catch (err) {
+      setResult(null);
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const exportKind = async (kind: "html" | "css"): Promise<void> => {
+    if (!tabId) return;
+    setError(null);
+    setNote(null);
+    try {
+      const r = await nexus.devtools.exportPage({ tabId, kind });
+      setNote(r.saved ? `Saved to ${r.path}` : "Save cancelled.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  return (
+    <div className="mx-auto w-full max-w-4xl px-8 py-8">
+      <h1 className="nx-gradient-text-3 mb-1 text-[30px] font-black tracking-tight">
+        CSS audit
+      </h1>
+      <p className="mb-6 text-[13px] text-fg-muted">
+        What a page’s CSS actually contains: rules, declarations, !important
+        fights, repeated properties, and per-stylesheet sizes. Readable
+        stylesheets only — cross-origin ones are counted, not guessed.
+      </p>
+
+      <div className="mb-5 flex flex-wrap items-center gap-3">
+        <select
+          value={tabId}
+          onChange={(e) => setTabId(e.target.value)}
+          aria-label="Website tab to audit"
+          className="nx-field h-9 min-w-[260px] flex-1 px-3 text-[12.5px]"
+        >
+          {tabs.length === 0 && <option value="">No website tabs open</option>}
+          {tabs.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.title || t.url}
+            </option>
+          ))}
+        </select>
+        <button
+          onClick={() => void run()}
+          disabled={!tabId || busy}
+          className="nx-btn h-9 px-3 text-[12px] disabled:opacity-40"
+        >
+          {busy ? "Auditing…" : "Run audit"}
+        </button>
+        <button
+          onClick={() => void exportKind("html")}
+          disabled={!tabId}
+          className="nx-btn nx-btn-ghost h-9 px-3 text-[12px] disabled:opacity-40"
+        >
+          Download page HTML
+        </button>
+        <button
+          onClick={() => void exportKind("css")}
+          disabled={!tabId}
+          className="nx-btn nx-btn-ghost h-9 px-3 text-[12px] disabled:opacity-40"
+        >
+          Download all CSS
+        </button>
+      </div>
+
+      {error && (
+        <div
+          role="alert"
+          className="mb-5 rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-[12px]"
+        >
+          {error}
+        </div>
+      )}
+      {note && <p className="mb-5 text-[12px] text-fg-muted">{note}</p>}
+
+      {!result && !error && (
+        <p className="text-[13px] text-fg-muted">
+          Pick a website tab and run the audit. Open a site first if the list
+          is empty.
+        </p>
+      )}
+
+      {result && (
+        <>
+          <dl className="mb-6 overflow-hidden rounded-lg border border-border">
+            <Row label="Page" value={`${result.title || result.url}`} />
+            <Row label="Stylesheets read" value={String(result.sheetCount)} />
+            {result.inaccessibleSheets > 0 && (
+              <Row label="Unreadable (cross-origin)" value={String(result.inaccessibleSheets)} />
+            )}
+            <Row label="Total CSS" value={formatBytes(result.totalBytes)} />
+            <Row label="Rules" value={String(result.ruleCount)} />
+            <Row label="Declarations" value={String(result.declarationCount)} />
+            <Row label="!important" value={String(result.importantCount)} />
+            <Row label="Repeated properties" value={String(result.duplicateDeclarations)} />
+            <Row label="Empty rules" value={String(result.emptyRules)} />
+            <Row label="@media blocks" value={String(result.mediaQueries)} />
+            <Row label="@keyframes" value={String(result.keyframes)} />
+            <Row label="Inline style attributes" value={String(result.inlineStyleCount)} />
+            <Row label="Elements / classes / ids" value={`${result.elementCount} / ${result.classCount} / ${result.idCount}`} />
+          </dl>
+
+          <h2 className="mb-2 text-[15px] font-bold">Findings</h2>
+          <ul className="mb-6 list-disc space-y-1 pl-5 text-[12.5px] text-fg-muted">
+            {result.findings.map((f) => (
+              <li key={f}>{f}</li>
+            ))}
+          </ul>
+
+          {result.sheets.length > 0 && (
+            <>
+              <h2 className="mb-2 text-[15px] font-bold">Stylesheets</h2>
+              <div className="overflow-hidden rounded-lg border border-border">
+                {result.sheets.map((s, i) => (
+                  <div
+                    key={`${s.href ?? "inline"}-${i}`}
+                    className="flex items-baseline gap-3 border-b border-border/50 px-3 py-2 last:border-b-0"
+                  >
+                    <span className="min-w-0 flex-1 truncate font-mono text-[11.5px]" title={s.href ?? "inline stylesheet"}>
+                      {s.href ?? "inline stylesheet"}
+                    </span>
+                    <span className="shrink-0 font-mono text-[11px] text-fg-muted">
+                      {formatBytes(s.bytes)} · {s.ruleCount} rules · {s.declarationCount} decl
+                      {s.importantCount > 0 ? ` · ${s.importantCount} !important` : ""}
+                      {s.duplicateDeclarations > 0 ? ` · ${s.duplicateDeclarations} repeated` : ""}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

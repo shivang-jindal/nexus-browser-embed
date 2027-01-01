@@ -334,6 +334,8 @@ export const api: NexusApi = {
     open: (i) => invoke("devtools:open", i),
     close: () => invoke("devtools:close", undefined),
     toggle: (i) => invoke("devtools:toggle", i),
+    cssAudit: (i) => invoke("devtools:cssAudit", i),
+    exportPage: (i) => invoke("devtools:exportPage", i),
   },
   auth: {
     state: () => invoke("auth:state", undefined),

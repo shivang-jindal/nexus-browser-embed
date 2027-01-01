@@ -18,7 +18,7 @@ import { UrlsPage } from "./components/UrlsPage";
 import { BrandPage } from "./components/BrandPage";
 import { AccentPicker } from "./components/AccentPicker";
 import { TasksPage } from "./components/TasksPage";
-import { VersionPage, GpuPage, NetPage } from "./components/DevPages";
+import { VersionPage, GpuPage, NetPage, CssAuditPage } from "./components/DevPages";
 import { initTheme, applyTheme } from "./lib/theme";
 import { useSettingsSnapshot, patchSettings } from "./lib/settings";
 import { count, downloadPercent, downloadStateLabel, downloadSummary } from "./lib/format";
@@ -3421,6 +3421,8 @@ function InternalApp() {
       return <GpuPage />;
     case "net":
       return <NetPage />;
+    case "css":
+      return <CssAuditPage />;
     default:
       return <NexusGrid />;
   }

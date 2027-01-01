@@ -1434,6 +1434,49 @@ export const IpcChannelSchema = {
     input: z.object({ tabId: z.string().nullable() }),
     result: z.object({ opened: z.boolean(), reason: z.string().nullable() }),
   },
+  /**
+   * CSS audit of one web tab (the `nexus://css` page): rule/declaration
+   * counts, !important and repeated-property totals, per-sheet detail and
+   * plain observations. Counts readable stylesheets only; cross-origin
+   * sheets are reported as inaccessible, never guessed at.
+   */
+  "devtools:cssAudit": {
+    input: z.object({ tabId: z.string() }),
+    result: z.object({
+      url: z.string(),
+      title: z.string(),
+      sheetCount: z.number().int().nonnegative(),
+      inaccessibleSheets: z.number().int().nonnegative(),
+      totalBytes: z.number().int().nonnegative(),
+      ruleCount: z.number().int().nonnegative(),
+      declarationCount: z.number().int().nonnegative(),
+      importantCount: z.number().int().nonnegative(),
+      duplicateDeclarations: z.number().int().nonnegative(),
+      emptyRules: z.number().int().nonnegative(),
+      mediaQueries: z.number().int().nonnegative(),
+      keyframes: z.number().int().nonnegative(),
+      inlineStyleCount: z.number().int().nonnegative(),
+      elementCount: z.number().int().nonnegative(),
+      classCount: z.number().int().nonnegative(),
+      idCount: z.number().int().nonnegative(),
+      sheets: z.array(
+        z.object({
+          href: z.string().nullable(),
+          bytes: z.number().int().nonnegative(),
+          ruleCount: z.number().int().nonnegative(),
+          declarationCount: z.number().int().nonnegative(),
+          importantCount: z.number().int().nonnegative(),
+          duplicateDeclarations: z.number().int().nonnegative(),
+        }),
+      ),
+      findings: z.array(z.string()),
+    }),
+  },
+  /** Save the tab's rendered HTML, or every readable stylesheet as one CSS file. */
+  "devtools:exportPage": {
+    input: z.object({ tabId: z.string(), kind: z.enum(["html", "css"]) }),
+    result: z.object({ saved: z.boolean(), path: z.string().nullable() }),
+  },
 
   /* ai */
   "ai:chat": {
@@ -1998,6 +2041,8 @@ export type NexusApi = {
     open: Invoke<"devtools:open">;
     close(): Promise<IpcResult<"devtools:close">>;
     toggle: Invoke<"devtools:toggle">;
+    cssAudit: Invoke<"devtools:cssAudit">;
+    exportPage: Invoke<"devtools:exportPage">;
   };
   ai: {
     chat: Invoke<"ai:chat">;
