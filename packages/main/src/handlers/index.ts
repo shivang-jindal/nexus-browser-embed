@@ -47,6 +47,7 @@ import { registerTorHandlers } from "./tor";
 import { registerFingerprintingHandlers } from "./fingerprinting";
 import { registerBackendHandlers } from "./backend";
 import { registerDevToolsHandlers } from "./devtools";
+import { registerBloodHandlers } from "./blood";
 
 export function registerAllHandlers(ctx: { profileId: string; workspaceId: string }): void {
   registerTabHandlers();
@@ -93,6 +94,7 @@ export function registerAllHandlers(ctx: { profileId: string; workspaceId: strin
   registerFingerprintingHandlers();
   registerBackendHandlers();
   registerDevToolsHandlers();
+  registerBloodHandlers();
 }
 
 export { registerTabHandlers };

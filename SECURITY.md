@@ -28,6 +28,12 @@ If a secret is exposed in an issue or commit, rotate it immediately.
 
 In scope: renderer/preload isolation, IPC validation, navigation and
 `webContents` hardening, permission handling, the password vault and its
-AES-256-GCM sealing, extension and addon loading, tunnel/VPN controls, and the
-auto-update path. Out of scope: attacks that require an already-compromised
-machine, or vulnerabilities in upstream Chromium that are reported to Google.
+AES-256-GCM sealing, extension and addon loading, tunnel/VPN controls, the
+auto-update path, and the opt-in Blood headless engine (its URL policy,
+argument allowlist, environment scrubbing, and pinned-binary verification —
+see `docs/BLOOD-ENGINE.md`). Out of scope: attacks that require an
+already-compromised machine, vulnerabilities in upstream Chromium that are
+reported to Google, and vulnerabilities in Blood Browser itself, which are
+reported upstream through its private vulnerability reporting
+(https://github.com/context-dot-dev/blood-browser/security) — Nexus pins a
+verified build and never silently upgrades it.

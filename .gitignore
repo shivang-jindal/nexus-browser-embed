@@ -6,6 +6,9 @@ dist/
 release/
 out/
 
+# Pinned Blood Browser binary, downloaded by `npm run fetch:blood`
+resources/blood/
+
 # Generated from resources/brand by `npm run build:brand`.
 #
 # The canonical artwork lives in resources/brand/. These copies exist only

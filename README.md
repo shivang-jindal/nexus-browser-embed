@@ -8,6 +8,14 @@ Nexus keeps its data on your machine: browsing history, bookmarks, downloads,
 and credentials live in a local SQLite database, and secrets are sealed with
 AES-256-GCM.
 
+For headless work that never needs an interactive tab — bookmark previews and
+thumbnails for sleeping tabs — Nexus can optionally use the
+[Blood Browser](https://github.com/context-dot-dev/blood-browser) engine
+behind a hardened, opt-in wrapper (`npm run fetch:blood` installs the pinned,
+checksum-verified build). Interactive browsing, sign-in, and the vault stay
+on Chromium's sandboxed renderer; see `docs/BLOOD-ENGINE.md` for the
+assessment and the rules.
+
 ---
 
 ## Requirements
@@ -129,6 +137,7 @@ npm run test:e2e
 | `docs/BRAND.md` | Brand system, palettes and artwork |
 | `docs/SETTINGS.md` | Which settings are enforced, where, and their limits |
 | `docs/VPN.md` | Tunnel, kill switch and split tunnelling |
+| `docs/BLOOD-ENGINE.md` | Blood headless engine: assessment, containment rules, residual risks |
 | `docs/BACKEND.md` | Optional sync backend |
 | `docs/FIREBASE.md` | Firebase project and hosting |
 | `docs/FEATURE-INVENTORY.md` | Feature surface summary |

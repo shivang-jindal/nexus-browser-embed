@@ -2,6 +2,8 @@ import { registerIpc, emit } from "../ipc-registry";
 import { controllerFor } from "../browser/window-manager";
 import { stmt, tx, toTs } from "../db";
 import { NEW_TAB_URL } from "../browser/window-controller";
+import { getSettings } from "../bootstrap";
+import { bloodEngine } from "../services/blood-engine";
 import type { Tab } from "@nexus/shared/types/browser";
 
 type Controller = NonNullable<ReturnType<typeof controllerFor>>;
@@ -221,11 +223,30 @@ export function registerTabHandlers(): void {
   registerIpc("tabs:thumbnail", async (event, input) => {
     const ctl = ctlOf(event);
     const rt = ctl.getTab(input.tabId);
-    if (!rt || !rt.view) return null;
+    if (!rt) return null;
 
     const cached = thumbnails.get(input.tabId);
     if (cached && cached.url === rt.tab.url && Date.now() - cached.at < THUMB_TTL_MS) {
       return cached.data;
+    }
+
+    /*
+      A tab with no view is sleeping (or not yet created): it has no renderer
+      to capture from, and waking one just to hover a preview would spend
+      the very memory sleeping saved. When the user has opted into the Blood
+      headless engine, let it render the public page instead - a short-lived
+      child process, no cookies, nothing to wake. Any failure (off, not
+      installed, page refuses) falls through to the title-only card.
+    */
+    if (!rt.view) {
+      if (getSettings().bloodEngineEnabled) {
+        const data = await bloodEngine.screenshotDataUrl(rt.tab.url);
+        if (data) {
+          thumbnails.set(input.tabId, { url: rt.tab.url, data, at: Date.now() });
+          return data;
+        }
+      }
+      return null;
     }
 
     /*

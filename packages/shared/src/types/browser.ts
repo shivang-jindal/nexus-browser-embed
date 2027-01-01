@@ -249,6 +249,18 @@ export const SettingsSchema = z.object({
    * behind it on every frame the page changes.
    */
   lowPowerMode: z.boolean(),
+  /**
+   * Use the Blood headless engine (see docs/BLOOD-ENGINE.md) for
+   * unauthenticated previews and sleeping-tab thumbnails, so those tasks do
+   * not need a Chromium tab renderer at all.
+   *
+   * Off by default, deliberately: Blood is pre-alpha, unaudited, and says so
+   * itself. It is never used for interactive tabs, sign-in, the vault, or
+   * any page that needs the user's cookies - those stay on Chromium's
+   * sandboxed renderer. Turning this on only ever spends a short-lived,
+   * credential-free child process on a public http(s) address.
+   */
+  bloodEngineEnabled: z.boolean(),
 
   /* ------------------------- transport security ------------------------- */
   /** Rewrite http:// navigations to https:// before they leave. */
@@ -359,6 +371,7 @@ export const DEFAULT_SETTINGS: Settings = {
   ramCap: 5,
   autoSleepMinutes: 5,
   lowPowerMode: false,
+  bloodEngineEnabled: false,
   devToolsEnabled: false,
   verboseLogging: false,
   httpsUpgrade: true,

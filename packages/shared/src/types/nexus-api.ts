@@ -506,6 +506,47 @@ export const RecentlyClosedSchema = z.array(ClosedTabSchema);
 
 /* ------------------------------ reader mode ------------------------------ */
 
+/* --------------------------- Blood headless engine --------------------------- */
+
+/**
+ * What the Blood engine may produce. Rendered output of a public page only -
+ * see docs/BLOOD-ENGINE.md for why this list stops here.
+ */
+export const BloodFormatSchema = z.enum([
+  "markdown",
+  "text",
+  "links",
+  "html",
+  "metadata",
+  "screenshot",
+]);
+export type BloodFormat = z.infer<typeof BloodFormatSchema>;
+
+export const BloodExtractInputSchema = z.object({
+  url: z.string().min(1).max(8192),
+  format: BloodFormatSchema,
+});
+
+export const BloodExtractResultSchema = z.object({
+  /** The normalized address that was rendered. */
+  url: z.string(),
+  format: BloodFormatSchema,
+  /** Text formats: rendered text/markup/JSON. Screenshot: a JPEG data URL. */
+  content: z.string(),
+  /** True when the output hit the size cap and was cut off. */
+  truncated: z.boolean(),
+});
+
+export const BloodStatusResultSchema = z.object({
+  /** The user's opt-in. Blood never runs while this is false. */
+  enabled: z.boolean(),
+  /** A pinned Blood executable was found on this machine. */
+  available: z.boolean(),
+  version: z.string().nullable(),
+  /** Where the executable was found; null when none was. */
+  source: z.enum(["env", "bundled", "user", "path"]).nullable(),
+});
+
 /** Main-article content pulled out of a page for distraction-free reading. */
 export const ArticleSchema = z.object({
   title: z.string(),
@@ -1384,6 +1425,16 @@ export const IpcChannelSchema = {
    */
   "power:sweep": { input: z.void(), result: z.number().int() },
 
+  /* -------------------------- Blood headless engine -------------------------- */
+  /**
+   * Headless rendering of a public page by Blood Browser: markdown/text/
+   * links/html/metadata extraction, or a screenshot, without opening a
+   * Chromium tab. Opt-in (bloodEngineEnabled), short-lived child process,
+   * no cookies or credentials - see docs/BLOOD-ENGINE.md.
+   */
+  "blood:status": { input: z.void(), result: BloodStatusResultSchema },
+  "blood:extract": { input: BloodExtractInputSchema, result: BloodExtractResultSchema },
+
   /* ------------------------------- zen mode ------------------------------- */  /**
    * Hide the chrome and leave just the page.
    *
@@ -1972,6 +2023,10 @@ export type NexusApi = {
   };
   power: {
     sweep(): Promise<IpcResult<"power:sweep">>;
+  };
+  blood: {
+    status(): Promise<IpcResult<"blood:status">>;
+    extract: Invoke<"blood:extract">;
   };
   permission: {
     pending(): Promise<IpcResult<"permission:pending">>;

@@ -818,6 +818,49 @@ function HistoryPage() {
 function BookmarksPage() {
   const [items, setItems] = useState<Bookmark[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /**
+   * Blood headless preview for one bookmark at a time.
+   *
+   * This is the task Blood exists for in Nexus: rendering a public page the
+   * user has NOT opened, without spending a Chromium tab renderer on it. The
+   * output arrives as text and is rendered as text - never as HTML - so a
+   * hostile page cannot inject markup into the chrome through a preview.
+   */
+  const [preview, setPreview] = useState<{
+    id: string;
+    loading: boolean;
+    text?: string;
+    error?: string;
+  } | null>(null);
+
+  const togglePreview = async (item: Bookmark): Promise<void> => {
+    if (!item.url) return;
+    if (preview?.id === item.id && !preview.loading) {
+      setPreview(null);
+      return;
+    }
+    setPreview({ id: item.id, loading: true });
+    try {
+      const result = await nexus.blood.extract({ url: item.url, format: "markdown" });
+      // The engine caps output at 8 MB; the panel shows the first slice. A
+      // multi-megabyte <pre> would jank the chrome to display a preview.
+      const shown =
+        result.content.length > 200_000
+          ? `${result.content.slice(0, 200_000)}\n\n…preview truncated for display…`
+          : result.content;
+      setPreview({
+        id: item.id,
+        loading: false,
+        text: result.truncated ? `${shown}\n\n…output truncated by the engine cap…` : shown,
+      });
+    } catch (err) {
+      setPreview({
+        id: item.id,
+        loading: false,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  };
   const load = useCallback((): void => {
     void nexus.bookmarks
       .list()
@@ -888,8 +931,8 @@ function BookmarksPage() {
           />
         )}
         {tree.map((node) => (
+          <React.Fragment key={node.item.id}>
           <div
-            key={node.item.id}
             className="flex items-center gap-3 border-b border-border/40 py-2 last:border-0"
             style={{ paddingLeft: node.depth * 16 }}
           >
@@ -905,6 +948,21 @@ function BookmarksPage() {
             >
               {node.item.title}
             </button>
+            {!node.item.folder && node.item.url && (
+              <button
+                className="nx-btn nx-btn-ghost h-7 shrink-0 px-2 text-[12px]"
+                aria-label={`Preview ${node.item.title} without opening it`}
+                title="Preview with the Blood headless engine - no tab is opened"
+                disabled={preview?.id === node.item.id && preview.loading}
+                onClick={() => void togglePreview(node.item)}
+              >
+                {preview?.id === node.item.id && !preview.loading
+                  ? "Hide"
+                  : preview?.id === node.item.id
+                    ? "…"
+                    : "Preview"}
+              </button>
+            )}
             <button
               className="nx-btn nx-btn-ghost h-7 w-6 disabled:opacity-40"
               aria-label={`Move ${node.item.title} up`}
@@ -939,6 +997,27 @@ function BookmarksPage() {
               <IconClose className="h-3.5 w-3.5" />
             </button>
           </div>
+          {preview?.id === node.item.id && (
+            <div
+              className="border-b border-border/40 py-3"
+              style={{ paddingLeft: node.depth * 16 + 28 }}
+            >
+              {preview.loading && (
+                <p className="text-[12px] text-fg-muted" role="status">
+                  Rendering headlessly with Blood…
+                </p>
+              )}
+              {!preview.loading && preview.error && (
+                <ErrorNotice message={preview.error} />
+              )}
+              {!preview.loading && preview.text !== undefined && (
+                <pre className="nx-scrollbar-y max-h-80 overflow-y-auto whitespace-pre-wrap text-[12px] leading-relaxed text-fg-muted">
+                  {preview.text || "That page produced no readable text."}
+                </pre>
+              )}
+            </div>
+          )}
+          </React.Fragment>
         ))}
       </Card>
 
@@ -2919,10 +2998,24 @@ function SettingsPage() {
     refreshSiteDisplay();
   }, [refreshSiteDisplay]);
 
+  /**
+   * Whether a Blood executable exists on this machine, and which version.
+   * The toggle above it is meaningless without this: enabling the engine
+   * with no binary installed would only ever produce errors in previews.
+   */
+  const [bloodStatus, setBloodStatus] = useState<{
+    available: boolean;
+    version: string | null;
+  } | null>(null);
+
   useEffect(() => {
     void nexus.settings.get().then(setS);
     void nexus.google.status().then(setAcc);
     void nexus.themes.list().then(setThemes).catch(() => {});
+    void nexus.blood
+      .status()
+      .then((st) => setBloodStatus({ available: st.available, version: st.version }))
+      .catch(() => {});
   }, []);
 
   if (!s)
@@ -3077,6 +3170,19 @@ function SettingsPage() {
           value={s.lowPowerMode}
           onToggle={(v) => void set({ lowPowerMode: v })}
         />
+        <Toggle
+          label="Blood headless engine"
+          hint="Render bookmark previews and sleeping-tab thumbnails without opening a Chromium tab. Off by default: Blood is pre-alpha and unaudited, and is never used for sign-in, the vault, or logged-in pages."
+          value={s.bloodEngineEnabled}
+          onToggle={(v) => void set({ bloodEngineEnabled: v })}
+        />
+        <p className="border-b border-border/40 py-2 text-[11px] text-fg-muted">
+          {bloodStatus === null
+            ? "Checking for a Blood executable…"
+            : bloodStatus.available
+              ? `Found Blood${bloodStatus.version ? ` v${bloodStatus.version}` : ""} on this machine.`
+              : "No Blood executable found. Run `npm run fetch:blood` in a Nexus checkout, install Blood Browser, or set NEXUS_BLOOD_PATH."}
+        </p>
         <label className="flex items-center justify-between gap-4 border-b border-border/40 py-3">
           <span className="min-w-0">
             <span className="block text-[13px]">Sleep idle tabs</span>
