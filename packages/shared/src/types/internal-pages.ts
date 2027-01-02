@@ -361,6 +361,15 @@ export const INTERNAL_PAGES: readonly InternalPage[] = [
     keywords: ["html", "source", "view-source", "markup", "inspect"],
     status: "available",
   },
+  {
+    id: "perf",
+    title: "Performance",
+    category: "Developer",
+    description:
+      "How long a page took: navigation timing and the slowest, largest resources it loaded.",
+    keywords: ["performance", "timing", "slow", "resources", "load time", "speed"],
+    status: "available",
+  },
 ];
 
 /**

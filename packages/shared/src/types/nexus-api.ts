@@ -1479,6 +1479,36 @@ export const IpcChannelSchema = {
     input: z.object({ tabId: z.string(), kind: z.enum(["html", "css"]) }),
     result: z.object({ saved: z.boolean(), path: z.string().nullable() }),
   },
+  /** Navigation timing + slowest/largest resources of one web tab (`nexus://perf`). */
+  "devtools:perf": {
+    input: z.object({ tabId: z.string() }),
+    result: z.object({
+      url: z.string(),
+      title: z.string(),
+      responseStart: z.number().nullable(),
+      domContentLoaded: z.number().nullable(),
+      loadEvent: z.number().nullable(),
+      duration: z.number().nullable(),
+      resourceCount: z.number().int().nonnegative(),
+      totalTransferBytes: z.number().int().nonnegative(),
+      slowest: z.array(
+        z.object({
+          name: z.string(),
+          type: z.string(),
+          duration: z.number().nonnegative(),
+          transferSize: z.number().int().nonnegative(),
+        }),
+      ),
+      largest: z.array(
+        z.object({
+          name: z.string(),
+          type: z.string(),
+          duration: z.number().nonnegative(),
+          transferSize: z.number().int().nonnegative(),
+        }),
+      ),
+    }),
+  },
   /** Rendered HTML of one web tab for the `nexus://source` viewer (byte-capped). */
   "devtools:pageSource": {
     input: z.object({ tabId: z.string() }),
@@ -2064,6 +2094,7 @@ export type NexusApi = {
     exportPage: Invoke<"devtools:exportPage">;
     exportCssSheet: Invoke<"devtools:exportCssSheet">;
     pageSource: Invoke<"devtools:pageSource">;
+    perf: Invoke<"devtools:perf">;
   };
   ai: {
     chat: Invoke<"ai:chat">;

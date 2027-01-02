@@ -8,6 +8,7 @@ import {
   prepareSourceText,
   summarizeCssAudit,
 } from "../services/css-audit";
+import { collectPerf, summarizePerf } from "../services/perf-audit";
 import { controllerFor } from "../browser/window-manager";
 import { getSettings, saveSettings } from "../bootstrap";
 import {
@@ -195,6 +196,15 @@ export function registerDevToolsHandlers(): void {
     )) as string;
     return raw;
   }
+
+  registerIpc("devtools:perf", async (event, input) => {
+    const wc = webTabOf(event, input.tabId);
+    const collected = await collectPerf(wc);
+    if (!collected) {
+      throw new Error("Could not read that page's performance data. It may still be loading.");
+    }
+    return summarizePerf(collected);
+  });
 
   registerIpc("devtools:pageSource", async (event, input) => {
     const wc = webTabOf(event, input.tabId);

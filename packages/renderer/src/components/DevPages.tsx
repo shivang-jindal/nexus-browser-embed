@@ -690,3 +690,125 @@ export function SourcePage() {
     </div>
   );
 }
+
+/* ---------------------------------- perf ---------------------------------- */
+
+type PerfResult = Awaited<ReturnType<typeof nexus.devtools.perf>>;
+
+function ms(v: number | null): string {
+  return v === null ? "—" : `${v} ms`;
+}
+
+/**
+ * `nexus://perf` — navigation timing and resource extremes for a chosen
+ * website tab, from the page's own Performance API.
+ */
+export function PerfPage() {
+  const { tabs, tabId, setTabId } = useWebTabs();
+  const [result, setResult] = useState<PerfResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = async (): Promise<void> => {
+    if (!tabId) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setResult(await nexus.devtools.perf({ tabId }));
+    } catch (err) {
+      setResult(null);
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const table = (title: string, rows: PerfResult["slowest"]) =>
+    rows.length > 0 && (
+      <>
+        <h2 className="mb-2 mt-6 text-[15px] font-bold">{title}</h2>
+        <div className="overflow-hidden rounded-lg border border-border">
+          {rows.map((r, i) => (
+            <div
+              key={`${r.name}-${i}`}
+              className="flex items-baseline gap-3 border-b border-border/50 px-3 py-2 last:border-b-0"
+            >
+              <span className="w-36 shrink-0 truncate font-mono text-[11px] text-fg-muted" title={r.name}>
+                {r.type}
+              </span>
+              <span className="min-w-0 flex-1 truncate font-mono text-[11.5px]" title={r.name}>
+                {r.name}
+              </span>
+              <span className="shrink-0 font-mono text-[11px] text-fg-muted">
+                {r.duration} ms · {formatBytes(r.transferSize)}
+              </span>
+            </div>
+          ))}
+        </div>
+      </>
+    );
+
+  return (
+    <div className="mx-auto w-full max-w-4xl px-8 py-8">
+      <h1 className="nx-gradient-text-3 mb-1 text-[30px] font-black tracking-tight">
+        Performance
+      </h1>
+      <p className="mb-6 text-[13px] text-fg-muted">
+        How long a page took, and what took longest: navigation timing plus
+        the slowest and largest resources it loaded.
+      </p>
+
+      <div className="mb-5 flex flex-wrap items-center gap-3">
+        <select
+          value={tabId}
+          onChange={(e) => setTabId(e.target.value)}
+          aria-label="Website tab to measure"
+          className="nx-field h-9 min-w-[260px] flex-1 px-3 text-[12.5px]"
+        >
+          {tabs.length === 0 && <option value="">No website tabs open</option>}
+          {tabs.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.title || t.url}
+            </option>
+          ))}
+        </select>
+        <button
+          onClick={() => void load()}
+          disabled={!tabId || busy}
+          className="nx-btn h-9 px-3 text-[12px] disabled:opacity-40"
+        >
+          {busy ? "Measuring…" : "Measure"}
+        </button>
+      </div>
+
+      {error && (
+        <div role="alert" className="mb-5 rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-[12px]">
+          {error}
+        </div>
+      )}
+
+      {!result && !error && (
+        <p className="text-[13px] text-fg-muted">
+          Pick a website tab and measure it. Open a site first if the list is
+          empty.
+        </p>
+      )}
+
+      {result && (
+        <>
+          <dl className="overflow-hidden rounded-lg border border-border">
+            <Row label="Page" value={result.title || result.url} />
+            <Row label="First byte (response start)" value={ms(result.responseStart)} />
+            <Row label="DOM content loaded" value={ms(result.domContentLoaded)} />
+            <Row label="Load event" value={ms(result.loadEvent)} />
+            <Row label="Navigation duration" value={ms(result.duration)} />
+            <Row label="Resources measured" value={String(result.resourceCount)} />
+            <Row label="Total transferred" value={formatBytes(result.totalTransferBytes)} />
+          </dl>
+          {table("Slowest resources", result.slowest)}
+          {table("Largest resources", result.largest)}
+        </>
+      )}
+    </div>
+  );
+}
