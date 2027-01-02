@@ -2,7 +2,9 @@ import { describe, it, expect } from "vitest";
 import {
   analyzeCssText,
   combinedCssText,
+  prepareSourceText,
   summarizeCssAudit,
+  SOURCE_MAX_BYTES,
   type CollectedCssAudit,
 } from "../../packages/main/src/services/css-audit";
 
@@ -78,6 +80,24 @@ describe("analyzeCssText", () => {
     const s = analyzeCssText('@import "theme.css"; a{color:red}');
     expect(s.ruleCount).toBe(1);
     expect(s.declarationCount).toBe(1);
+  });
+});
+
+describe("prepareSourceText", () => {
+  it("passes small documents through untouched with line counts", () => {
+    const out = prepareSourceText("<html>\n<body>hi</body>\n</html>");
+    expect(out.truncated).toBe(false);
+    expect(out.lineCount).toBe(3);
+    expect(out.text).toContain("<body>hi</body>");
+  });
+
+  it("caps oversized documents by bytes without splitting characters", () => {
+    const big = "é".repeat(SOURCE_MAX_BYTES); // 2 bytes each in UTF-8
+    const out = prepareSourceText(big);
+    expect(out.truncated).toBe(true);
+    expect(Buffer.byteLength(out.text, "utf8")).toBeLessThanOrEqual(SOURCE_MAX_BYTES);
+    expect(out.totalBytes).toBe(SOURCE_MAX_BYTES * 2);
+    expect(out.text.endsWith("é")).toBe(true);
   });
 });
 

@@ -328,14 +328,10 @@ function formatBytes(n: number): string {
  * main process's analyzer over the stylesheets the page itself can read;
  * cross-origin sheets are reported as inaccessible, never estimated.
  */
-export function CssAuditPage() {
+/** Website tabs (never internal pages) for the dev pages' tab pickers. */
+function useWebTabs() {
   const [tabs, setTabs] = useState<TabChoice[]>([]);
   const [tabId, setTabId] = useState("");
-  const [result, setResult] = useState<CssAuditResult | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [note, setNote] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
   useEffect(() => {
     let alive = true;
     void nexus.tabs
@@ -353,6 +349,15 @@ export function CssAuditPage() {
       alive = false;
     };
   }, []);
+  return { tabs, tabId, setTabId };
+}
+
+export function CssAuditPage() {
+  const { tabs, tabId, setTabId } = useWebTabs();
+  const [result, setResult] = useState<CssAuditResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   const run = async (): Promise<void> => {
     if (!tabId) return;
@@ -540,6 +545,146 @@ export function CssAuditPage() {
               </div>
             </>
           )}
+        </>
+      )}
+    </div>
+  );
+}
+
+/* -------------------------------- page source -------------------------------- */
+
+type PageSourceResult = Awaited<ReturnType<typeof nexus.devtools.pageSource>>;
+
+/**
+ * `nexus://source` — the rendered HTML of a chosen website tab, searchable.
+ *
+ * This is the DOM as the browser built it (scripts run, elements added),
+ * not the bytes the server sent. Capped at 2 MB crossing IPC; the header
+ * says when the page was larger than that.
+ */
+export function SourcePage() {
+  const { tabs, tabId, setTabId } = useWebTabs();
+  const [result, setResult] = useState<PageSourceResult | null>(null);
+  const [filter, setFilter] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = async (): Promise<void> => {
+    if (!tabId) return;
+    setBusy(true);
+    setError(null);
+    setNote(null);
+    try {
+      setResult(await nexus.devtools.pageSource({ tabId }));
+    } catch (err) {
+      setResult(null);
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const lines = useMemo(() => {
+    if (!result) return [];
+    const all = result.source.split("\n");
+    const q = filter.trim().toLowerCase();
+    const matched = q ? all.map((text, i) => ({ n: i + 1, text })).filter((l) => l.text.toLowerCase().includes(q)) : all.map((text, i) => ({ n: i + 1, text }));
+    return matched.slice(0, 5000);
+  }, [result, filter]);
+
+  const totalLines = result ? result.source.split("\n").length : 0;
+
+  return (
+    <div className="mx-auto w-full max-w-5xl px-8 py-8">
+      <h1 className="nx-gradient-text-3 mb-1 text-[30px] font-black tracking-tight">
+        Page source
+      </h1>
+      <p className="mb-6 text-[13px] text-fg-muted">
+        The rendered HTML of a website tab — what the browser built after
+        scripts ran, not what the server sent. Capped at 2 MB.
+      </p>
+
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <select
+          value={tabId}
+          onChange={(e) => setTabId(e.target.value)}
+          aria-label="Website tab whose source to view"
+          className="nx-field h-9 min-w-[260px] flex-1 px-3 text-[12.5px]"
+        >
+          {tabs.length === 0 && <option value="">No website tabs open</option>}
+          {tabs.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.title || t.url}
+            </option>
+          ))}
+        </select>
+        <button
+          onClick={() => void load()}
+          disabled={!tabId || busy}
+          className="nx-btn h-9 px-3 text-[12px] disabled:opacity-40"
+        >
+          {busy ? "Reading…" : "Load source"}
+        </button>
+        <label className="nx-field flex h-9 min-w-[200px] flex-1 items-center gap-2 px-3">
+          <IconSearch className="h-4 w-4 shrink-0 text-fg-muted" />
+          <input
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            placeholder="Filter lines"
+            aria-label="Filter source lines"
+            className="min-w-0 flex-1 bg-transparent text-[12.5px] outline-none"
+          />
+        </label>
+        <button
+          onClick={async () => {
+            if (!result) return;
+            try {
+              await navigator.clipboard.writeText(result.source);
+              setNote("Full source copied to the clipboard.");
+            } catch {
+              setError("Could not copy — clipboard unavailable here.");
+            }
+          }}
+          disabled={!result}
+          className="nx-btn nx-btn-ghost h-9 px-3 text-[12px] disabled:opacity-40"
+        >
+          Copy source
+        </button>
+      </div>
+
+      {error && (
+        <div role="alert" className="mb-5 rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-[12px]">
+          {error}
+        </div>
+      )}
+      {note && <p className="mb-5 text-[12px] text-fg-muted">{note}</p>}
+
+      {!result && !error && (
+        <p className="text-[13px] text-fg-muted">
+          Pick a website tab and load its source. Open a site first if the list
+          is empty.
+        </p>
+      )}
+
+      {result && (
+        <>
+          <p className="mb-3 truncate font-mono text-[11.5px] text-fg-muted" title={result.url}>
+            {result.title} — {result.url} · {formatBytes(result.totalBytes)} · {totalLines} lines
+            {result.truncated ? " · truncated at 2 MB" : ""}
+            {filter.trim() ? ` · ${lines.length} matching` : ""}
+          </p>
+          <div className="nx-scrollbar-y max-h-[65vh] overflow-auto rounded-lg border border-border bg-black/20 py-2 font-mono text-[11.5px] leading-relaxed">
+            {lines.map((l) => (
+              <div key={l.n} className="flex px-3 hover:bg-white/5">
+                <span className="w-14 shrink-0 select-none pr-3 text-right text-fg-muted">{l.n}</span>
+                <span className="min-w-0 whitespace-pre">{l.text || " "}</span>
+              </div>
+            ))}
+            {lines.length === 0 && (
+              <p className="px-4 py-3 text-fg-muted">No lines match “{filter}”.</p>
+            )}
+          </div>
         </>
       )}
     </div>

@@ -5,6 +5,7 @@ import { registerIpc } from "../ipc-registry";
 import {
   collectCssAudit,
   combinedCssText,
+  prepareSourceText,
   summarizeCssAudit,
 } from "../services/css-audit";
 import { controllerFor } from "../browser/window-manager";
@@ -185,20 +186,42 @@ export function registerDevToolsHandlers(): void {
     return summarizeCssAudit(collected);
   });
 
+  /** Rendered HTML of a page via isolated world (pageHTML() is missing from this Electron's types). */
+  async function renderedHtml(wc: Electron.WebContents): Promise<string> {
+    const raw = (await wc.executeJavaScriptInIsolatedWorld(
+      9912,
+      [{ code: `(() => "<!doctype html>\\n" + document.documentElement.outerHTML)()` }],
+      false,
+    )) as string;
+    return raw;
+  }
+
+  registerIpc("devtools:pageSource", async (event, input) => {
+    const wc = webTabOf(event, input.tabId);
+    let html: string;
+    try {
+      html = await renderedHtml(wc);
+    } catch {
+      throw new Error("Could not read that page's HTML. It may still be loading.");
+    }
+    const prepared = prepareSourceText(html);
+    return {
+      url: wc.getURL(),
+      title: wc.getTitle(),
+      source: prepared.text,
+      truncated: prepared.truncated,
+      totalBytes: prepared.totalBytes,
+      lineCount: prepared.lineCount,
+    };
+  });
+
   registerIpc("devtools:exportPage", async (event, input) => {
     const wc = webTabOf(event, input.tabId);
     let contents: string;
     let extension: string;
     let label: string;
     if (input.kind === "html") {
-      // webContents.pageHTML() is not in this Electron version's types; the
-      // rendered document is the same string via an isolated-world read.
-      const raw = (await wc.executeJavaScriptInIsolatedWorld(
-        9912,
-        [{ code: `(() => "<!doctype html>\\n" + document.documentElement.outerHTML)()` }],
-        false,
-      )) as string;
-      contents = raw;
+      contents = await renderedHtml(wc);
       extension = "html";
       label = "Save page HTML";
     } else {

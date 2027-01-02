@@ -352,6 +352,15 @@ export const INTERNAL_PAGES: readonly InternalPage[] = [
     keywords: ["css", "styles", "stylesheet", "audit", "inspect", "lint"],
     status: "available",
   },
+  {
+    id: "source",
+    title: "Page Source",
+    category: "Developer",
+    description:
+      "The rendered HTML of a website tab, searchable line by line — the document as the browser built it, not the file the server sent.",
+    keywords: ["html", "source", "view-source", "markup", "inspect"],
+    status: "available",
+  },
 ];
 
 /**

@@ -1479,6 +1479,18 @@ export const IpcChannelSchema = {
     input: z.object({ tabId: z.string(), kind: z.enum(["html", "css"]) }),
     result: z.object({ saved: z.boolean(), path: z.string().nullable() }),
   },
+  /** Rendered HTML of one web tab for the `nexus://source` viewer (byte-capped). */
+  "devtools:pageSource": {
+    input: z.object({ tabId: z.string() }),
+    result: z.object({
+      url: z.string(),
+      title: z.string(),
+      source: z.string(),
+      truncated: z.boolean(),
+      totalBytes: z.number().int().nonnegative(),
+      lineCount: z.number().int().nonnegative(),
+    }),
+  },
   /** Save ONE stylesheet from the audit (index into the audit's sheet list). */
   "devtools:exportCssSheet": {
     input: z.object({ tabId: z.string(), sheetIndex: z.number().int().nonnegative() }),
@@ -2051,6 +2063,7 @@ export type NexusApi = {
     cssAudit: Invoke<"devtools:cssAudit">;
     exportPage: Invoke<"devtools:exportPage">;
     exportCssSheet: Invoke<"devtools:exportCssSheet">;
+    pageSource: Invoke<"devtools:pageSource">;
   };
   ai: {
     chat: Invoke<"ai:chat">;

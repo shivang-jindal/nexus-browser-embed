@@ -502,6 +502,25 @@ export function summarizeCssAudit(collected: CollectedCssAudit): CssAuditSummary
   };
 }
 
+/** Cap for page-source payloads crossing IPC. */
+export const SOURCE_MAX_BYTES = 2 * 1024 * 1024;
+
+/**
+ * Prepare rendered HTML for the source viewer: cap by UTF-8 bytes (never
+ * splitting a multi-byte character in half) and report what was cut.
+ */
+export function prepareSourceText(html: string): { text: string; truncated: boolean; totalBytes: number; lineCount: number } {
+  const totalBytes = Buffer.byteLength(html, "utf8");
+  if (totalBytes <= SOURCE_MAX_BYTES) {
+    return { text: html, truncated: false, totalBytes, lineCount: html.split("\n").length };
+  }
+  let text = html;
+  while (Buffer.byteLength(text, "utf8") > SOURCE_MAX_BYTES) {
+    text = text.slice(0, Math.floor(text.length * 0.9));
+  }
+  return { text, truncated: true, totalBytes, lineCount: text.split("\n").length };
+}
+
 /** Every readable stylesheet joined for the "download all CSS" export. */
 export function combinedCssText(collected: CollectedCssAudit): string {
   return collected.sheets
