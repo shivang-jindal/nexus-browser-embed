@@ -1459,6 +1459,8 @@ export const IpcChannelSchema = {
       elementCount: z.number().int().nonnegative(),
       classCount: z.number().int().nonnegative(),
       idCount: z.number().int().nonnegative(),
+      unusedClassSelectors: z.number().int().nonnegative(),
+      unusedIdSelectors: z.number().int().nonnegative(),
       sheets: z.array(
         z.object({
           href: z.string().nullable(),

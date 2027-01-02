@@ -31,6 +31,9 @@ export type CssTextStats = {
   keyframes: number;
   idSelectors: number;
   classSelectors: number;
+  /** Every class/id name appearing in selectors (with escapes resolved). */
+  classNames: string[];
+  idNames: string[];
 };
 
 export type CssSheetInput = { href: string | null; cssText: string };
@@ -44,6 +47,9 @@ export type CollectedCssAudit = {
   elementCount: number;
   classCount: number;
   idCount: number;
+  /** Class/id names actually present in the DOM. Absent = not collected (unknown), distinct from empty. */
+  usedClasses?: string[];
+  usedIds?: string[];
 };
 
 export type CssSheetSummary = {
@@ -72,6 +78,8 @@ export type CssAuditSummary = {
   elementCount: number;
   classCount: number;
   idCount: number;
+  unusedClassSelectors: number;
+  unusedIdSelectors: number;
   sheets: CssSheetSummary[];
   findings: string[];
 };
@@ -226,6 +234,8 @@ export function analyzeCssText(css: string): CssTextStats {
     keyframes: 0,
     idSelectors: 0,
     classSelectors: 0,
+    classNames: [],
+    idNames: [],
   };
   if (!css.trim()) return stats;
 
@@ -251,8 +261,12 @@ export function analyzeCssText(css: string): CssTextStats {
   }
 
   function countSelector(prelude: string): void {
-    stats.idSelectors += (prelude.match(/#[\w-]+/g) ?? []).length;
-    stats.classSelectors += (prelude.match(/\.[\w-]+/g) ?? []).length;
+    const ids = prelude.match(/#[\w-]+/g) ?? [];
+    const classes = prelude.match(/\.[\w-]+/g) ?? [];
+    stats.idSelectors += ids.length;
+    stats.classSelectors += classes.length;
+    for (const raw of ids) stats.idNames.push(raw.slice(1).replace(/\\(.)/g, "$1"));
+    for (const raw of classes) stats.classNames.push(raw.slice(1).replace(/\\(.)/g, "$1"));
   }
 
   /** Count a style rule's declarations plus any nested rules, recursively. */
@@ -378,6 +392,8 @@ export function summarizeCssAudit(collected: CollectedCssAudit): CssAuditSummary
       keyframes: acc.keyframes + s.keyframes,
       idSelectors: acc.idSelectors + s.idSelectors,
       classSelectors: acc.classSelectors + s.classSelectors,
+      classNames: [...acc.classNames, ...s.classNames],
+      idNames: [...acc.idNames, ...s.idNames],
     }),
     {
       bytes: 0,
@@ -391,8 +407,25 @@ export function summarizeCssAudit(collected: CollectedCssAudit): CssAuditSummary
       keyframes: 0,
       idSelectors: 0,
       classSelectors: 0,
+      classNames: [],
+      idNames: [],
     },
   );
+
+  // Dead selectors: named in CSS but absent from the current DOM. Only
+  // meaningful when the collector actually enumerated the DOM - an absent
+  // list means "unknown", reported as 0 without a finding. Classes can be
+  // added by script after load, so the wording says "currently".
+  let unusedClassSelectors = 0;
+  let unusedIdSelectors = 0;
+  if (Array.isArray(collected.usedClasses)) {
+    const used = new Set(collected.usedClasses);
+    unusedClassSelectors = new Set(totals.classNames.filter((n) => !used.has(n))).size;
+  }
+  if (Array.isArray(collected.usedIds)) {
+    const used = new Set(collected.usedIds);
+    unusedIdSelectors = new Set(totals.idNames.filter((n) => !used.has(n))).size;
+  }
 
   const findings: string[] = [];
   if (totals.bytes > 300_000) {
@@ -426,6 +459,14 @@ export function summarizeCssAudit(collected: CollectedCssAudit): CssAuditSummary
   if (totals.mediaQueries === 0 && collected.sheets.length > 1) {
     findings.push("No @media rules were found in the readable CSS.");
   }
+  if (unusedClassSelectors > 0) {
+    findings.push(
+      `${unusedClassSelectors} class selector(s) match no element currently on the page (script may add them later).`,
+    );
+  }
+  if (unusedIdSelectors > 0) {
+    findings.push(`${unusedIdSelectors} id selector(s) match no element currently on the page.`);
+  }
   if (findings.length === 0) {
     findings.push("No obvious CSS problems found in the readable stylesheets.");
   }
@@ -447,6 +488,8 @@ export function summarizeCssAudit(collected: CollectedCssAudit): CssAuditSummary
     elementCount: collected.elementCount,
     classCount: collected.classCount,
     idCount: collected.idCount,
+    unusedClassSelectors,
+    unusedIdSelectors,
     sheets: collected.sheets.map((s, i) => ({
       href: s.href,
       bytes: perSheet[i]!.bytes,
@@ -490,14 +533,14 @@ export const CSS_AUDIT_COLLECTOR = `(() => {
     }
   }
   let inline = 0;
-  let ids = 0;
+  const ids = new Set();
   const classes = new Set();
   const all = document.querySelectorAll("*");
   const limit = Math.min(all.length, 5000);
   for (let i = 0; i < limit; i++) {
     const el = all[i];
     if (el.hasAttribute && el.hasAttribute("style")) inline++;
-    if (el.id) ids++;
+    if (el.id) ids.add(el.id);
     if (typeof el.className === "string" && el.className) {
       for (const c of el.className.split(/\\s+/)) if (c) classes.add(c);
     }
@@ -508,7 +551,9 @@ export const CSS_AUDIT_COLLECTOR = `(() => {
     inlineStyleCount: inline,
     elementCount: all.length,
     classCount: classes.size,
-    idCount: ids,
+    idCount: ids.size,
+    usedClasses: Array.from(classes).slice(0, 3000),
+    usedIds: Array.from(ids).slice(0, 3000),
   });
 })()`;
 
@@ -536,6 +581,8 @@ export async function collectCssAudit(
       elementCount: number;
       classCount: number;
       idCount: number;
+      usedClasses?: string[];
+      usedIds?: string[];
     };
     return {
       url: wc.getURL(),
@@ -546,6 +593,8 @@ export async function collectCssAudit(
       elementCount: parsed.elementCount ?? 0,
       classCount: parsed.classCount ?? 0,
       idCount: parsed.idCount ?? 0,
+      usedClasses: Array.isArray(parsed.usedClasses) ? parsed.usedClasses : undefined,
+      usedIds: Array.isArray(parsed.usedIds) ? parsed.usedIds : undefined,
     };
   } catch {
     return null;

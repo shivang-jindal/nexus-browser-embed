@@ -124,6 +124,31 @@ describe("summarizeCssAudit", () => {
     expect(out.findings.join("\n")).toMatch(/Large CSS payload/);
   });
 
+  it("collects selector names for dead-selector detection", () => {
+    const s = analyzeCssText("#hero .card.featured, a.cta{color:red}");
+    expect(s.classNames).toEqual(["card", "featured", "cta"]);
+    expect(s.idNames).toEqual(["hero"]);
+  });
+
+  it("flags selectors absent from the collected DOM, and stays silent when unknown", () => {
+    const known = summarizeCssAudit({
+      ...base,
+      usedClasses: ["card"],
+      usedIds: ["hero"],
+      sheets: [{ href: null, cssText: "#hero .card{color:red} #gone .missing{color:blue}" }],
+    });
+    expect(known.unusedClassSelectors).toBe(1);
+    expect(known.unusedIdSelectors).toBe(1);
+    expect(known.findings.join("\n")).toMatch(/class selector\(s\) match no element/);
+
+    const unknown = summarizeCssAudit({
+      ...base,
+      sheets: [{ href: null, cssText: ".missing{color:blue}" }],
+    });
+    expect(unknown.unusedClassSelectors).toBe(0);
+    expect(unknown.findings.join("\n")).not.toMatch(/match no element/);
+  });
+
   it("joins sheets for export with their source labels", () => {
     const joined = combinedCssText({
       ...base,

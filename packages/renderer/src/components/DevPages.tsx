@@ -386,7 +386,7 @@ export function CssAuditPage() {
     const text = [
       `CSS audit — ${result.title || result.url} (${result.url})`,
       `Stylesheets: ${result.sheetCount} readable, ${result.inaccessibleSheets} unreadable · Total CSS: ${formatBytes(result.totalBytes)}`,
-      `Rules: ${result.ruleCount} · Declarations: ${result.declarationCount} · !important: ${result.importantCount} · Repeated properties: ${result.duplicateDeclarations} · Empty rules: ${result.emptyRules}`,
+      `Rules: ${result.ruleCount} · Declarations: ${result.declarationCount} · !important: ${result.importantCount} · Repeated properties: ${result.duplicateDeclarations} · Empty rules: ${result.emptyRules} · Unused selectors: ${result.unusedClassSelectors} class / ${result.unusedIdSelectors} id`,
       "Findings:",
       ...result.findings.map((f) => `- ${f}`),
     ].join("\n");
@@ -500,6 +500,8 @@ export function CssAuditPage() {
             <Row label="@keyframes" value={String(result.keyframes)} />
             <Row label="Inline style attributes" value={String(result.inlineStyleCount)} />
             <Row label="Elements / classes / ids" value={`${result.elementCount} / ${result.classCount} / ${result.idCount}`} />
+            <Row label="Unused class selectors" value={String(result.unusedClassSelectors)} />
+            <Row label="Unused id selectors" value={String(result.unusedIdSelectors)} />
           </dl>
 
           <h2 className="mb-2 text-[15px] font-bold">Findings</h2>
