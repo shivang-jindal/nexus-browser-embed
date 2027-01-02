@@ -904,6 +904,28 @@ const offUpdate = nexus.events.on("tabs:onUpdated", (tab) => {
       },
     },
     {
+      id: "save-html",
+      title: "Save page as HTML",
+      hint: "download the rendered page",
+      section: "View",
+      run: async () => {
+        if (!activeId) return;
+        try {
+          const r = await nexus.devtools.exportPage({ tabId: activeId, kind: "html" });
+          flash(r.saved ? `Saved to ${r.path}` : "Save cancelled");
+        } catch (err) {
+          flash(String(err instanceof Error ? err.message : err));
+        }
+      },
+    },
+    {
+      id: "css-audit",
+      title: "Audit this page's CSS",
+      hint: "nexus://css",
+      section: "View",
+      run: () => newTab("nexus://css"),
+    },
+    {
       id: "rename-tab",
       title: "Rename this tab",
       hint: "a title of your own",

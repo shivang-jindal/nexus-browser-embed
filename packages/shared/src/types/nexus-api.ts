@@ -1477,6 +1477,11 @@ export const IpcChannelSchema = {
     input: z.object({ tabId: z.string(), kind: z.enum(["html", "css"]) }),
     result: z.object({ saved: z.boolean(), path: z.string().nullable() }),
   },
+  /** Save ONE stylesheet from the audit (index into the audit's sheet list). */
+  "devtools:exportCssSheet": {
+    input: z.object({ tabId: z.string(), sheetIndex: z.number().int().nonnegative() }),
+    result: z.object({ saved: z.boolean(), path: z.string().nullable() }),
+  },
 
   /* ai */
   "ai:chat": {
@@ -2043,6 +2048,7 @@ export type NexusApi = {
     toggle: Invoke<"devtools:toggle">;
     cssAudit: Invoke<"devtools:cssAudit">;
     exportPage: Invoke<"devtools:exportPage">;
+    exportCssSheet: Invoke<"devtools:exportCssSheet">;
   };
   ai: {
     chat: Invoke<"ai:chat">;

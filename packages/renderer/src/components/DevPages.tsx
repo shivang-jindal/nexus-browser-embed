@@ -369,6 +369,35 @@ export function CssAuditPage() {
     }
   };
 
+  const downloadSheet = async (sheetIndex: number): Promise<void> => {
+    if (!tabId) return;
+    setError(null);
+    setNote(null);
+    try {
+      const r = await nexus.devtools.exportCssSheet({ tabId, sheetIndex });
+      setNote(r.saved ? `Saved to ${r.path}` : "Save cancelled.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const copySummary = async (): Promise<void> => {
+    if (!result) return;
+    const text = [
+      `CSS audit — ${result.title || result.url} (${result.url})`,
+      `Stylesheets: ${result.sheetCount} readable, ${result.inaccessibleSheets} unreadable · Total CSS: ${formatBytes(result.totalBytes)}`,
+      `Rules: ${result.ruleCount} · Declarations: ${result.declarationCount} · !important: ${result.importantCount} · Repeated properties: ${result.duplicateDeclarations} · Empty rules: ${result.emptyRules}`,
+      "Findings:",
+      ...result.findings.map((f) => `- ${f}`),
+    ].join("\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      setNote("Audit summary copied to the clipboard.");
+    } catch {
+      setError("Could not copy the summary — clipboard unavailable here.");
+    }
+  };
+
   const exportKind = async (kind: "html" | "css"): Promise<void> => {
     if (!tabId) return;
     setError(null);
@@ -426,6 +455,13 @@ export function CssAuditPage() {
           className="nx-btn nx-btn-ghost h-9 px-3 text-[12px] disabled:opacity-40"
         >
           Download all CSS
+        </button>
+        <button
+          onClick={() => void copySummary()}
+          disabled={!result}
+          className="nx-btn nx-btn-ghost h-9 px-3 text-[12px] disabled:opacity-40"
+        >
+          Copy summary
         </button>
       </div>
 
@@ -490,6 +526,13 @@ export function CssAuditPage() {
                       {s.importantCount > 0 ? ` · ${s.importantCount} !important` : ""}
                       {s.duplicateDeclarations > 0 ? ` · ${s.duplicateDeclarations} repeated` : ""}
                     </span>
+                    <button
+                      onClick={() => void downloadSheet(i)}
+                      className="nx-btn nx-btn-ghost h-6 shrink-0 px-2 text-[11px]"
+                      title="Download this stylesheet as a .css file"
+                    >
+                      CSS
+                    </button>
                   </div>
                 ))}
               </div>

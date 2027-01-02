@@ -153,6 +153,29 @@ export function registerDevToolsHandlers(): void {
     return wc;
   }
 
+  /** Save-dialog + write shared by the page exports. */
+  async function saveTextFile(
+    event: Electron.IpcMainInvokeEvent,
+    label: string,
+    filename: string,
+    contents: string,
+  ): Promise<{ saved: boolean; path: string | null }> {
+    const extension = path.extname(filename).slice(1) || "txt";
+    const win =
+      BrowserWindow.fromWebContents(event.sender) ?? BrowserWindow.getAllWindows()[0];
+    const options: Electron.SaveDialogOptions = {
+      title: label,
+      defaultPath: path.join(app.getPath("downloads"), filename),
+      filters: [{ name: extension.toUpperCase(), extensions: [extension] }],
+    };
+    const result = win
+      ? await dialog.showSaveDialog(win, options)
+      : await dialog.showSaveDialog(options);
+    if (result.canceled || !result.filePath) return { saved: false, path: null };
+    await fs.writeFile(result.filePath, contents, "utf8");
+    return { saved: true, path: result.filePath };
+  }
+
   registerIpc("devtools:cssAudit", async (event, input) => {
     const wc = webTabOf(event, input.tabId);
     const collected = await collectCssAudit(wc);
@@ -192,19 +215,22 @@ export function registerDevToolsHandlers(): void {
         return "page";
       }
     })();
-    const win =
-      BrowserWindow.fromWebContents(event.sender) ?? BrowserWindow.getAllWindows()[0];
-    const options: Electron.SaveDialogOptions = {
-      title: label,
-      defaultPath: path.join(app.getPath("downloads"), `${host}.${extension}`),
-      filters: [{ name: extension.toUpperCase(), extensions: [extension] }],
-    };
-    const result = win
-      ? await dialog.showSaveDialog(win, options)
-      : await dialog.showSaveDialog(options);
-    if (result.canceled || !result.filePath) return { saved: false as const, path: null };
-    await fs.writeFile(result.filePath, contents, "utf8");
-    return { saved: true as const, path: result.filePath };
+    return saveTextFile(event, label, `${host}.${extension}`, contents);
+  });
+
+  registerIpc("devtools:exportCssSheet", async (event, input) => {
+    const wc = webTabOf(event, input.tabId);
+    const collected = await collectCssAudit(wc);
+    if (!collected) throw new Error("Could not read that page's stylesheets to export one.");
+    const sheet = collected.sheets[input.sheetIndex];
+    if (!sheet) {
+      throw new Error("That stylesheet is no longer on the page — run the audit again.");
+    }
+    const base = sheet.href
+      ? (sheet.href.split("/").pop() || "stylesheet").replace(/[^\w.-]/g, "-")
+      : `stylesheet-${input.sheetIndex + 1}`;
+    const filename = base.endsWith(".css") ? base : `${base}.css`;
+    return saveTextFile(event, "Save stylesheet", filename, sheet.cssText);
   });
 
   registerIpc("devtools:toggle", (event, input) => {
