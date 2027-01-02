@@ -370,6 +370,15 @@ export const INTERNAL_PAGES: readonly InternalPage[] = [
     keywords: ["performance", "timing", "slow", "resources", "load time", "speed"],
     status: "available",
   },
+  {
+    id: "storage",
+    title: "Storage",
+    category: "Developer",
+    description:
+      "What a page has stored locally: localStorage and sessionStorage sizes by key, and cookie names with sizes. Values are never read out.",
+    keywords: ["storage", "localstorage", "sessionstorage", "cookies", "quota", "indexeddb"],
+    status: "available",
+  },
 ];
 
 /**

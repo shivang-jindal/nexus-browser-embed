@@ -1509,6 +1509,27 @@ export const IpcChannelSchema = {
       ),
     }),
   },
+  /** local/session storage sizes + cookie names/lengths of one web tab (`nexus://storage`). Values never cross IPC. */
+  "devtools:storage": {
+    input: z.object({ tabId: z.string() }),
+    result: z.object({
+      url: z.string(),
+      title: z.string(),
+      local: z.object({
+        entryCount: z.number().int().nonnegative(),
+        totalBytes: z.number().int().nonnegative(),
+        largest: z.array(z.object({ key: z.string(), bytes: z.number().int().nonnegative() })),
+      }),
+      session: z.object({
+        entryCount: z.number().int().nonnegative(),
+        totalBytes: z.number().int().nonnegative(),
+        largest: z.array(z.object({ key: z.string(), bytes: z.number().int().nonnegative() })),
+      }),
+      cookieCount: z.number().int().nonnegative(),
+      cookieBytes: z.number().int().nonnegative(),
+      cookies: z.array(z.object({ name: z.string(), bytes: z.number().int().nonnegative() })),
+    }),
+  },
   /** Rendered HTML of one web tab for the `nexus://source` viewer (byte-capped). */
   "devtools:pageSource": {
     input: z.object({ tabId: z.string() }),
@@ -2095,6 +2116,7 @@ export type NexusApi = {
     exportCssSheet: Invoke<"devtools:exportCssSheet">;
     pageSource: Invoke<"devtools:pageSource">;
     perf: Invoke<"devtools:perf">;
+    storage: Invoke<"devtools:storage">;
   };
   ai: {
     chat: Invoke<"ai:chat">;
